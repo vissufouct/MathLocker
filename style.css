@@ -1,0 +1,255 @@
+/*
+ * MathLocker – styles
+ *
+ * This stylesheet defines the colour palette, typography and layout rules
+ * for the MathLocker application. It follows the provided style guide
+ * featuring bright colours, large rounded buttons and generous spacing for
+ * touch targets. Should external fonts fail to load the system fall‑back
+ * fonts will be used.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Nunito:wght@400;700&display=swap');
+
+:root {
+  --color-primary: #FF6B6B;
+  --color-secondary: #4ECDC4;
+  --color-accent: #45B7D1;
+  --color-success: #96CEB4;
+  --color-warning: #FFEAA7;
+  --color-background: #F8F9FA;
+  --color-text: #2D3436;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  font-family: 'Comic Neue', 'Nunito', sans-serif;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* App container ensures the screens take up the full viewport. */
+#app {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Generic screen styles. Each screen is positioned absolutely to overlay
+ * others; toggling the `hidden` class hides the screen when not active.
+ */
+.screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.hidden {
+  display: none;
+}
+
+.title {
+  font-size: 2.2rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+  text-align: center;
+  color: var(--color-background);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.title.success {
+  color: var(--color-success);
+}
+
+.message {
+  font-size: 1.1rem;
+  text-align: center;
+  margin-bottom: 1.5rem;
+  color: var(--color-background);
+}
+
+/* Challenge container holds the question and answer input. */
+.challenge {
+  background: rgba(255, 255, 255, 0.85);
+  padding: 2rem 1.5rem;
+  border-radius: 1rem;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  max-width: 320px;
+  width: 90%;
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.question {
+  font-size: 1.8rem;
+  margin: 0 0 1rem;
+  color: var(--color-text);
+}
+
+.answer-input {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  font-size: 1.2rem;
+  border: 2px solid var(--color-accent);
+  border-radius: 0.75rem;
+  margin-bottom: 1rem;
+  text-align: center;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.answer-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+}
+
+.feedback {
+  height: 1.2rem;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+/* Button base styles. */
+.btn {
+  cursor: pointer;
+  padding: 0.75rem 1rem;
+  font-size: 1.1rem;
+  border: none;
+  border-radius: 0.8rem;
+  margin: 0.5rem 0;
+  min-height: 44px;
+  width: 90%;
+  max-width: 320px;
+  transition: transform 0.1s ease, box-shadow 0.2s ease;
+}
+
+.btn.small {
+  font-size: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  width: auto;
+  min-width: 120px;
+}
+
+.btn.primary-btn {
+  background: var(--color-primary);
+  color: #ffffff;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+.btn.secondary-btn {
+  background: var(--color-secondary);
+  color: #ffffff;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+.btn.tertiary-btn {
+  background: transparent;
+  color: var(--color-accent);
+  text-decoration: underline;
+  box-shadow: none;
+}
+
+.btn:hover {
+  transform: scale(1.03);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.bypass {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  min-width: 160px;
+}
+
+/* Settings form styling */
+.settings-form {
+  background: rgba(255, 255, 255, 0.85);
+  padding: 1.5rem;
+  border-radius: 1rem;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.settings-form fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.settings-form legend {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.2rem;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.95rem;
+  color: var(--color-text);
+}
+
+.settings-form input,
+.settings-form select {
+  margin-top: 0.25rem;
+  padding: 0.6rem;
+  font-size: 1rem;
+  border: 2px solid var(--color-accent);
+  border-radius: 0.6rem;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.settings-form input:focus,
+.settings-form select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+}
+
+.settings-form button[type="submit"] {
+  margin-top: 1rem;
+}
+
+/* Responsive adjustments for small devices */
+@media (max-width: 480px) {
+  .title {
+    font-size: 1.8rem;
+  }
+  .question {
+    font-size: 1.5rem;
+  }
+  .answer-input {
+    font-size: 1.1rem;
+  }
+  .btn {
+    font-size: 1rem;
+  }
+}
