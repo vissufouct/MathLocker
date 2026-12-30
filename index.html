@@ -74,6 +74,12 @@
         </div>
       </div>
 
+      <!-- Early Warning Lookahead Strip (appears calmly ahead of speed drops, towns, tolls, schools) -->
+      <div id="earlyWarningStrip" class="early-warning" hidden role="status" aria-live="polite">
+        <span id="earlyWarningBadge" class="early-badge">AHEAD</span>
+        <span id="earlyWarningText" class="early-text"></span>
+      </div>
+
       <!-- Large hands-free primary controls -->
       <div class="primary-actions">
         <button type="button" id="startStopBtn" class="btn-primary btn-xl" data-running="false">
@@ -127,10 +133,13 @@
     <!-- Traffic & Road Incidents Card -->
     <section class="card traffic-card" aria-label="Traffic and road incidents">
       <div class="card-head">
-        <h2>Traffic &amp; Incidents</h2>
-        <span id="trafficStatusBadge" class="badge" data-tone="neutral">No live provider</span>
+        <h2>Located Traffic &amp; Incidents</h2>
+        <div class="card-head-actions">
+          <span id="trafficStatusBadge" class="badge" data-tone="neutral">No live provider</span>
+          <button type="button" id="trafficQuickActionBtn" class="btn-ghost btn-sm">Setup</button>
+        </div>
       </div>
-      <p id="trafficSummary" class="card-sub">No live Mozambique traffic feed connected. Cannot report live incidents.</p>
+      <p id="trafficSummary" class="card-sub">Connect a free TomTom or HERE API key in Voice &amp; Alerts for live Mozambique EN1 traffic ahead.</p>
       <ul id="trafficItemsList" class="incident-list" hidden></ul>
     </section>
 
@@ -276,8 +285,20 @@
       </div>
 
       <div class="panel-box">
-        <h3>Alert Categories</h3>
+        <h3>Speed Limits &amp; Early Warning Alerts</h3>
         <div class="switch-list">
+          <label class="switch-row">
+            <span>Early warning before speed drops &amp; towns</span>
+            <input type="checkbox" switch id="togEarlySpeed" checked>
+          </label>
+          <label class="field inline-field">
+            <span>Early warning distance (metres)</span>
+            <input type="number" id="earlyWarnMetersInput" min="350" max="1500" step="50" value="800">
+          </label>
+          <label class="switch-row">
+            <span>Road cautions (tolls, speed bumps, highway schools)</span>
+            <input type="checkbox" switch id="togCautionZones" checked>
+          </label>
           <label class="switch-row">
             <span>Mapped speed limit changes</span>
             <input type="checkbox" switch id="togSpeedLimit" checked>
@@ -315,7 +336,46 @@
       </div>
 
       <div class="panel-box">
-        <h3>Display, Power &amp; Live Traffic Provider</h3>
+        <h3>Live Located Traffic &amp; Speed Limit Enrichment</h3>
+        <p class="helper-text">
+          <strong>TomTom</strong> officially covers Mozambique (<code>MZ</code>) for live Traffic Incidents, Traffic Flow &amp; Snap-to-Roads Speed Limits with <strong>2,500 free daily requests</strong> (no paid subscription; register free at <code>developer.tomtom.com</code>).
+          <strong>HERE Traffic v7</strong> offers 5,000 free requests/month. Your key stays strictly on this device in IndexedDB.
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Live Traffic Provider</span>
+            <select id="trafficProviderSelect">
+              <option value="none">None (offline / unconfigured)</option>
+              <option value="tomtom">TomTom Live Traffic &amp; Flow (Mozambique MZ · Free tier)</option>
+              <option value="here">HERE Traffic API v7 (Incidents &amp; Flow · Free tier)</option>
+              <option value="custom">Custom Open511 / GeoJSON / JSON Feed URL</option>
+            </select>
+          </label>
+          <label class="field" id="trafficApiKeyWrap">
+            <span>Provider API Key (stored locally on device only)</span>
+            <input type="password" id="trafficApiKeyInput" autocomplete="off" placeholder="Paste your free TomTom or HERE API key">
+          </label>
+          <label class="field" id="trafficUrlWrap">
+            <span>Custom Traffic Feed URL (Open511 / GeoJSON / JSON)</span>
+            <input type="url" id="trafficUrlInput" placeholder="https://…">
+          </label>
+          <label class="field">
+            <span>Mark cached traffic stale after (minutes)</span>
+            <input type="number" id="trafficStaleInput" min="1" max="120" value="15">
+          </label>
+        </div>
+        <div class="progress-wrap" id="enrichProgressWrap" hidden>
+          <progress id="enrichProgressBar" max="100" value="0"></progress>
+          <p id="enrichProgressText" class="helper-text"></p>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="refreshTrafficBtn" class="btn-secondary btn-sm">Test &amp; Refresh Live Traffic</button>
+          <button type="button" id="enrichTomTomSpeedBtn" class="btn-primary btn-sm">Enrich Offline Speed Limits (TomTom)</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Display &amp; Power</h3>
         <div class="form-grid">
           <label class="field">
             <span>Theme (Day / Night cockpit)</span>
@@ -337,20 +397,6 @@
         <p class="helper-text">
           Keeping the screen awake prevents Android Chrome from pausing GPS/speech, but uses more battery. Plug into a car charger for long journeys.
         </p>
-
-        <div class="form-grid" style="margin-top:0.75rem">
-          <label class="field">
-            <span>Optional Live Traffic Feed URL (Open511 / GeoJSON / JSON)</span>
-            <input type="url" id="trafficUrlInput" placeholder="https://… (leave blank if none)">
-          </label>
-          <label class="field">
-            <span>Mark cached traffic stale after (minutes)</span>
-            <input type="number" id="trafficStaleInput" min="1" max="120" value="15">
-          </label>
-        </div>
-        <div class="row-actions">
-          <button type="button" id="refreshTrafficBtn" class="btn-secondary btn-sm">Refresh Traffic Now</button>
-        </div>
       </div>
     </div>
   </dialog>
@@ -365,7 +411,7 @@
       <div class="panel-box">
         <h3>Replay Simulated Mozambique GPS Tracks</h3>
         <p class="helper-text">
-          Feeds realistic GPS coordinates through the exact same offline road-matching, speed-limit, hysteresis, and POI engine so you can verify alerts while parked.
+          Feeds realistic GPS coordinates through the exact same offline road-matching, early speed-warning, hysteresis, and POI engine so you can verify alerts while parked.
         </p>
         <label class="field">
           <span>Playback interval</span>
@@ -379,10 +425,10 @@
       </div>
 
       <div class="panel-box">
-        <h3>Traffic Staleness &amp; Quota Failure Tests</h3>
-        <p class="helper-text">Verify stale/offline traffic labeling and storage quota protection without driving.</p>
+        <h3>Located Traffic, Staleness &amp; Quota Tests</h3>
+        <p class="helper-text">Verify located ahead-of-vehicle incidents, slow traffic flow, stale/offline labels, and storage quota protection without driving.</p>
         <div class="row-actions">
-          <button type="button" id="simLiveTrafficBtn" class="btn-secondary btn-sm">Inject Fresh Traffic Report</button>
+          <button type="button" id="simLiveTrafficBtn" class="btn-secondary btn-sm">Inject Located EN1 Traffic Ahead</button>
           <button type="button" id="simStaleTrafficBtn" class="btn-secondary btn-sm">Inject Stale Report (25m old)</button>
           <button type="button" id="simQuotaFailBtn" class="btn-secondary btn-sm">Test Storage Limit Error</button>
         </div>

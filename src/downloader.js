@@ -396,4 +396,166 @@ export class CorridorDownloader {
       this.abortController = null;
     }
   }
+
+  /**
+   * Enriches an offline corridor pack with commercial road speed limits using TomTom Snap to Roads v1
+   * (chunked <= 70 km per request, ~7 requests for the full 474 km Maputo -> Maxixe EN1 corridor).
+   * Preserves explicit source attribution and caches results into IndexedDB for full offline driving.
+   */
+  async enrichSpeedLimitsWithTomTom({ pack, apiKey, storageLimitMb = 50, onProgress }) {
+    if (!navigator.onLine) {
+      throw new Error('Offline — connect to the internet while parked to enrich speed limits.');
+    }
+    if (!apiKey || !apiKey.trim()) {
+      throw new Error('Enter a free TomTom API key first (developer.tomtom.com).');
+    }
+    if (!pack?.routePoints?.length) {
+      throw new Error('No active corridor route points to enrich.');
+    }
+
+    this.cancel();
+    this.abortController = new AbortController();
+    const signal = this.abortController.signal;
+
+    const report = (percent, message) => {
+      if (onProgress) onProgress({ phase: 'enriching', percent, message });
+    };
+
+    try {
+      // Split routePoints into <= 65 km overlapping chunks (under TomTom's 100 km sync limit)
+      const chunks = [];
+      let chunkStartIdx = 0;
+      const cum = pack.cumDistKm || buildCumulativeDistKm(pack.routePoints);
+
+      while (chunkStartIdx < pack.routePoints.length - 1) {
+        const startKm = cum[chunkStartIdx];
+        let endIdx = chunkStartIdx + 1;
+        while (
+          endIdx < pack.routePoints.length - 1 &&
+          cum[endIdx] - startKm < 65 &&
+          endIdx - chunkStartIdx < 180
+        ) {
+          endIdx++;
+        }
+        chunks.push({ startIdx: chunkStartIdx, endIdx });
+        if (endIdx >= pack.routePoints.length - 1) break;
+        chunkStartIdx = Math.max(chunkStartIdx + 1, endIdx - 1);
+      }
+
+      const fields =
+        '{route{type,geometry{type,coordinates},properties{id,speedLimits{value,unit,type},address{roadName,roadNumbers},urbanArea}}}';
+      const url =
+        `https://api.tomtom.com/snapToRoads/1?key=${encodeURIComponent(apiKey.trim())}` +
+        `&fields=${encodeURIComponent(fields)}&vehicleType=PassengerCar&measurementSystem=metric`;
+
+      const tomtomSegments = [];
+      const seenIds = new Set();
+
+      for (let i = 0; i < chunks.length; i++) {
+        const { startIdx, endIdx } = chunks[i];
+        const pct = Math.round(((i + 0.5) / chunks.length) * 85);
+        report(
+          pct,
+          `Fetching TomTom speed limits chunk ${i + 1}/${chunks.length} (km ${Math.round(cum[startIdx])}–${Math.round(cum[endIdx])})…`,
+        );
+
+        const slice = pack.routePoints.slice(startIdx, endIdx + 1);
+        const body = {
+          points: slice.map(([lat, lon]) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [lon, lat] },
+            properties: {},
+          })),
+        };
+
+        const data = await fetchWithRetry(
+          url,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(body),
+          },
+          { retries: 1, baseDelayMs: 1500, signal },
+        );
+
+        for (const elem of data?.route || []) {
+          const props = elem.properties || {};
+          const sl = props.speedLimits;
+          const coords = elem.geometry?.coordinates;
+          if (!sl || !Number.isFinite(sl.value) || !coords?.length || coords.length < 2) continue;
+
+          let kmh = Number(sl.value);
+          if (String(sl.unit || '').toLowerCase().includes('mph')) {
+            kmh = Math.round(kmh * 1.60934);
+          } else {
+            kmh = Math.round(kmh);
+          }
+          if (kmh < 20 || kmh > 140) continue;
+
+          const segId = `tt-${props.id || `${i}-${tomtomSegments.length}`}`;
+          if (seenIds.has(segId)) continue;
+          seenIds.add(segId);
+
+          const pts = simplifyRoute(
+            coords.map(([lon, lat]) => [Number(lat.toFixed(5)), Number(lon.toFixed(5))]),
+            120,
+          );
+          const startNear = nearestOnRoute(pts[0][0], pts[0][1], pack.routePoints);
+          const endNear = nearestOnRoute(pts[pts.length - 1][0], pts[pts.length - 1][1], pack.routePoints);
+          const midNear = nearestOnRoute(
+            pts[Math.floor(pts.length / 2)][0],
+            pts[Math.floor(pts.length / 2)][1],
+            pack.routePoints,
+          );
+
+          const roadLabel =
+            props.address?.roadNumbers?.[0] || props.address?.roadName || 'EN1';
+
+          tomtomSegments.push({
+            id: segId,
+            name: roadLabel,
+            ref: props.address?.roadNumbers?.[0] || null,
+            highway: props.urbanArea ? 'urban' : 'trunk',
+            maxSpeedKmh: kmh,
+            maxSpeedRaw: `${kmh} km/h (${sl.type || 'TomTom'})`,
+            maxSpeedSource: 'TomTom Snap to Roads',
+            isOnMainCorridor: midNear.distMeters <= 150,
+            corridorOffsetMeters: Math.round(midNear.distMeters),
+            routeKm: cum[midNear.idx],
+            routeStartKm: Number(Math.min(cum[startNear.idx], cum[endNear.idx]).toFixed(3)),
+            routeEndKm: Number(Math.max(cum[startNear.idx], cum[endNear.idx]).toFixed(3)),
+            points: pts,
+          });
+        }
+      }
+
+      if (tomtomSegments.length === 0) {
+        throw new Error('TomTom returned 0 mapped speed segments for this corridor. Verify your API key has Snap to Roads enabled.');
+      }
+
+      // Keep existing OSM segments + add TomTom segments (deduplicating any previous TomTom run)
+      const osmOnly = (pack.roadSegments || []).filter(s => !String(s.id).startsWith('tt-'));
+      const mergedSegments = [...osmOnly, ...tomtomSegments].sort((a, b) => (a.routeKm ?? 0) - (b.routeKm ?? 0));
+
+      report(94, `Saving ${tomtomSegments.length} TomTom speed segments into offline IndexedDB pack…`);
+      const updatedPack = {
+        ...pack,
+        version: `${pack.version.split('+')[0]}+tt`,
+        source: `${pack.source.split(' + TomTom')[0]} + TomTom Snap to Roads (${new Date().toISOString().slice(0, 10)})`,
+        downloadedAt: new Date().toISOString(),
+        stats: {
+          ...(pack.stats || {}),
+          mappedSpeedSegmentCount: mergedSegments.length,
+          tomtomSpeedSegmentCount: tomtomSegments.length,
+        },
+        roadSegments: mergedSegments,
+      };
+
+      const saved = await this.storage.saveCorridorPack(updatedPack, storageLimitMb);
+      report(100, `Offline pack enriched: +${tomtomSegments.length} TomTom speed segments cached (${mergedSegments.length} total).`);
+      return saved;
+    } finally {
+      this.abortController = null;
+    }
+  }
 }

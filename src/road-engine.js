@@ -12,6 +12,9 @@ import {
   matchRoadSegment,
   rankServicesAhead,
   computeDestinationEstimate,
+  findUpcomingSpeedChange,
+  findUpcomingSettlementApproach,
+  findUpcomingCautionZone,
 } from './geo.js';
 
 export const DEFAULT_SETTINGS = {
@@ -24,6 +27,9 @@ export const DEFAULT_SETTINGS = {
   theme: 'auto', // 'auto' | 'light' | 'dark'
   maxAccuracyMeters: 50,
   speedLimitAlerts: true,
+  earlySpeedWarning: true,
+  earlyWarningMeters: 800,
+  cautionZoneAlerts: true,
   speedingAlerts: true,
   speedingToleranceKmh: 5,
   settlementAlerts: true,
@@ -39,8 +45,11 @@ export const DEFAULT_SETTINGS = {
   trafficAlerts: true,
   etaUpdates: false,
   storageLimitMb: 50,
+  trafficProvider: 'none', // 'none' | 'tomtom' | 'here' | 'custom'
+  trafficApiKey: '',
   trafficFeedUrl: '',
   trafficStaleMinutes: 15,
+  trafficRefreshMinutes: 3,
 };
 
 export const POI_CATEGORY_LABELS = {
@@ -113,8 +122,11 @@ export class RoadEngine {
     this.insideSettlements = new Set();
     this.lastSettlementAnnouncedAt = new Map();
 
-    // POI announcement deduplication state
+    // POI & early-warning announcement deduplication state
     this.announcedPoiAt = new Map();
+    this.announcedEarlySpeedAt = new Map();
+    this.announcedTownApproachAt = new Map();
+    this.announcedCautionAt = new Map();
 
     // Generic alert dedup map (dedupKey -> timestamp)
     this.alertCooldowns = new Map();
@@ -471,6 +483,107 @@ export class RoadEngine {
       }
     }
 
+    // 7b. Early Warning Lookahead (speed drops, approaching towns, road cautions ahead along route)
+    let upcomingSpeedChange = null;
+    let upcomingSettlement = null;
+    let upcomingCaution = null;
+    const matchedLimitSource = roadMatch.matched ? (roadMatch.segment?.maxSpeedSource || 'OpenStreetMap') : null;
+
+    if (routeMatch.onRoute && gpsQuality !== 'poor') {
+      const baseLookaheadM = Math.max(350, Math.min(1800, Number(this.settings.earlyWarningMeters ?? 800)));
+      // Scale lookahead up slightly at highway speeds so driver has ~30-40s calm advance notice
+      const effectiveLookaheadKm =
+        speedKmh != null && speedKmh >= 85
+          ? Math.max(baseLookaheadM / 1000, 1.2)
+          : baseLookaheadM / 1000;
+
+      upcomingSpeedChange = findUpcomingSpeedChange(
+        routeMatch,
+        mappedLimitKmh,
+        this.pack?.roadSegments,
+        { minAheadKm: 0.08, lookaheadKm: effectiveLookaheadKm },
+      );
+
+      if (this.settings.earlySpeedWarning && upcomingSpeedChange) {
+        const key = `${upcomingSpeedChange.segment.id}:${upcomingSpeedChange.maxSpeedKmh}`;
+        const lastWarn = this.announcedEarlySpeedAt.get(key) ?? 0;
+        if (now - lastWarn >= 10 * 60 * 1000) {
+          this.announcedEarlySpeedAt.set(key, now);
+          const distText =
+            upcomingSpeedChange.distanceAheadMeters < 1000
+              ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} metres`
+              : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} kilometres`;
+          const verb = upcomingSpeedChange.isDrop ? 'drops to' : 'is';
+          alerts.push({
+            id: `al-${now}-early-speed`,
+            category: 'early_speed',
+            priority: 1,
+            dedupKey: `early-speed:${upcomingSpeedChange.maxSpeedKmh}`,
+            shortLabel: `Ahead ${distText}: limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
+            text: `Early warning: mapped speed limit ${verb} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}. Watch for road signs.`,
+            timestamp: now,
+            meta: { upcomingSpeedChange },
+          });
+        }
+      }
+
+      upcomingSettlement = findUpcomingSettlementApproach(
+        routeMatch,
+        settlements,
+        this.insideSettlements,
+        { minAheadKm: 0.15, lookaheadKm: Math.max(1.2, effectiveLookaheadKm) },
+      );
+
+      if (this.settings.earlySpeedWarning && this.settings.settlementAlerts && upcomingSettlement) {
+        const s = upcomingSettlement.settlement;
+        const lastTownWarn = this.announcedTownApproachAt.get(s.id) ?? 0;
+        if (now - lastTownWarn >= 15 * 60 * 1000) {
+          this.announcedTownApproachAt.set(s.id, now);
+          const distText =
+            upcomingSettlement.edgeAheadMeters < 1000
+              ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} metres`
+              : `${upcomingSettlement.edgeAheadKm.toFixed(1)} kilometres`;
+          alerts.push({
+            id: `al-${now}-approach-${s.id}`,
+            category: 'early_speed',
+            priority: 2,
+            dedupKey: `approach-town:${s.id}`,
+            shortLabel: `Approaching ${s.name} (${distText}) — check signs`,
+            text: `Early warning: approaching ${s.name} in ${distText}. Watch for reduced town speed signs.`,
+            timestamp: now,
+            meta: { settlement: s, edgeAheadKm: upcomingSettlement.edgeAheadKm },
+          });
+        }
+      }
+
+      upcomingCaution = findUpcomingCautionZone(routeMatch, this.pack?.cautionZones, {
+        minAheadKm: 0.08,
+        lookaheadKm: Math.min(1.0, effectiveLookaheadKm),
+      });
+
+      if (this.settings.cautionZoneAlerts && upcomingCaution) {
+        const z = upcomingCaution.zone;
+        const lastHaz = this.announcedCautionAt.get(z.id) ?? 0;
+        if (now - lastHaz >= 15 * 60 * 1000) {
+          this.announcedCautionAt.set(z.id, now);
+          const distText =
+            upcomingCaution.distanceAheadMeters < 1000
+              ? `${Math.round(upcomingCaution.distanceAheadMeters / 50) * 50} metres`
+              : `${upcomingCaution.distanceAheadKm.toFixed(1)} kilometres`;
+          alerts.push({
+            id: `al-${now}-caution-${z.id}`,
+            category: 'caution',
+            priority: 2,
+            dedupKey: `caution:${z.id}`,
+            shortLabel: `${z.label} in ${distText}`,
+            text: `Caution ahead in ${distText}: ${z.label}. Watch for signs and traffic.`,
+            timestamp: now,
+            meta: { zone: z, distanceAheadKm: upcomingCaution.distanceAheadKm },
+          });
+        }
+      }
+    }
+
     // 8. Remaining distance & ETA (explicitly labeled as estimates)
     const destinationEstimate = computeDestinationEstimate(
       position,
@@ -488,9 +601,13 @@ export class RoadEngine {
       routeMatch,
       roadMatch,
       mappedLimitKmh,
+      matchedLimitSource,
       limitStatus,
       matchedRoadName,
       speeding,
+      upcomingSpeedChange,
+      upcomingSettlement,
+      upcomingCaution,
       currentSettlement,
       nearestSettlement,
       nextService,

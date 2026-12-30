@@ -7,9 +7,16 @@ import {
   matchRoadSegment,
   rankServicesAhead,
   computeDestinationEstimate,
+  locateIncidentsAhead,
+  computeTrafficQueryWindow,
 } from '../src/geo.js';
 import { RoadEngine } from '../src/road-engine.js';
-import { evaluateTrafficState, TrafficManager } from '../src/traffic.js';
+import {
+  evaluateTrafficState,
+  TrafficManager,
+  normalizeTomTomIncidents,
+  normalizeHereTraffic,
+} from '../src/traffic.js';
 import { buildSimulationTracks } from '../src/simulator.js';
 import { buildGpxExport } from '../src/storage.js';
 
@@ -300,3 +307,208 @@ test('Built-in simulation tracks build cleanly and GPX export produces valid XML
   assert.match(gpx, /<gpx version="1\.1"/);
   assert.match(gpx, /lat="-23\.859700"/);
 });
+
+test('Emits calm early warning ahead of mapped speed-limit drop and deduplicates it', () => {
+  // Find a main-corridor 60 km/h segment along EN1 (> 300 km where 80->60 transitions occur)
+  const targetSeg = pack.roadSegments.find(
+    s => s.isOnMainCorridor && s.maxSpeedKmh === 60 && (s.routeStartKm ?? s.routeKm) > 340,
+  );
+  assert.ok(targetSeg, 'Expected a main-corridor 60 km/h segment near Quissico/Inharrime');
+
+  const targetKm = targetSeg.routeStartKm ?? targetSeg.routeKm;
+  // Place vehicle ~0.65 km BEFORE the 60 km/h segment moving at 90 km/h
+  const approachIdx = pack.cumDistKm.findIndex(km => km >= targetKm - 0.65);
+  assert.ok(approachIdx >= 0);
+  const [lat, lon] = pack.routePoints[approachIdx];
+
+  const engine = new RoadEngine({ pack, settings: { earlySpeedWarning: true, earlyWarningMeters: 900 } });
+  const snap1 = engine.processFix({
+    lat,
+    lon,
+    accuracy: 10,
+    speedMps: 90 / 3.6,
+    headingDeg: 40,
+    timestamp: 1000000,
+  });
+
+  assert.ok(snap1.upcomingSpeedChange, 'Expected upcomingSpeedChange lookahead');
+  assert.equal(snap1.upcomingSpeedChange.maxSpeedKmh, 60);
+  const earlyAlerts = snap1.alerts.filter(a => a.category === 'early_speed');
+  assert.ok(earlyAlerts.length >= 1);
+  assert.match(earlyAlerts[0].text, /Early warning.*60.*Watch for road signs/i);
+
+  // Next fix 3 seconds later -> must NOT re-spam early speed warning
+  const snap2 = engine.processFix({
+    lat,
+    lon,
+    accuracy: 10,
+    speedMps: 88 / 3.6,
+    headingDeg: 40,
+    timestamp: 1003000,
+  });
+  assert.equal(
+    snap2.alerts.filter(a => a.dedupKey === earlyAlerts[0].dedupKey).length,
+    0,
+  );
+});
+
+test('Emits approaching town early warning before town geofence entry without fabricating legal speed limit', () => {
+  const town = pack.settlements.find(s => s.isMajor && s.routeKm > 250 && s.routeKm < 440);
+  assert.ok(town);
+  const edgeKm = town.routeKm - (town.enterRadiusMeters / 1000);
+  // Pick a point outside the town's circular geofence (> enterRadiusMeters away) yet within lookahead
+  let idx = pack.cumDistKm.findIndex(
+    (km, i) =>
+      km >= edgeKm - 1.3 &&
+      km <= edgeKm - 0.2 &&
+      haversineMeters(pack.routePoints[i][0], pack.routePoints[i][1], town.lat, town.lon) > town.enterRadiusMeters + 150,
+  );
+  if (idx < 0) {
+    idx = pack.cumDistKm.findIndex(
+      (km, i) =>
+        km >= edgeKm - 2.0 &&
+        haversineMeters(pack.routePoints[i][0], pack.routePoints[i][1], town.lat, town.lon) > town.enterRadiusMeters + 150,
+    );
+  }
+  assert.ok(idx >= 0, 'Expected approach vertex outside town geofence');
+  const [lat, lon] = pack.routePoints[idx];
+
+  const engine = new RoadEngine({ pack, settings: { earlySpeedWarning: true, earlyWarningMeters: 1500 } });
+  const snap = engine.processFix({
+    lat,
+    lon,
+    accuracy: 10,
+    speedMps: 95 / 3.6,
+    headingDeg: 45,
+    timestamp: 1000000,
+  });
+
+  assert.ok(snap.upcomingSettlement, 'Expected upcomingSettlement approach warning');
+  assert.equal(snap.upcomingSettlement.settlement.id, town.id);
+  assert.ok(
+    snap.alerts.some(a => a.category === 'early_speed' && a.text.includes(town.name)),
+    'Expected voice early warning mentioning town name',
+  );
+});
+
+test('TomTom Incidents v5 + Flow v4 and HERE v7 normalize cleanly and locate only incidents AHEAD along EN1', () => {
+  // Position driver at km >= 350 along EN1
+  const idx = pack.cumDistKm.findIndex(km => km >= 350);
+  const [lat, lon] = pack.routePoints[idx];
+  const routeMatch = matchPointToRoute(lat, lon, pack.routePoints, pack.cumDistKm);
+
+  const aheadIdx = pack.cumDistKm.findIndex(km => km >= pack.cumDistKm[idx] + 5);
+  const behindIdx = pack.cumDistKm.findIndex(km => km >= pack.cumDistKm[idx] - 8);
+  const [aheadLat, aheadLon] = pack.routePoints[aheadIdx];
+  const [behindLat, behindLon] = pack.routePoints[behindIdx];
+  const expectedAheadKm = pack.cumDistKm[aheadIdx] - pack.cumDistKm[idx];
+
+  const tomtomPayload = {
+    incidents: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [aheadLon, aheadLat] },
+        properties: {
+          id: 'tt-ahead-1',
+          iconCategory: 9,
+          magnitudeOfDelay: 2,
+          delay: 480,
+          roadNumbers: ['EN1'],
+          from: 'Quissico',
+          to: 'Inharrime',
+          events: [{ description: 'Roadworks single lane', code: 701, iconCategory: 9 }],
+        },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [behindLon, behindLat] },
+        properties: {
+          id: 'tt-behind-1',
+          iconCategory: 1,
+          magnitudeOfDelay: 3,
+          delay: 600,
+          roadNumbers: ['EN1'],
+          events: [{ description: 'Passed accident behind vehicle' }],
+        },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [aheadLon + 0.3, aheadLat] }, // ~30 km off EN1
+        properties: {
+          id: 'tt-offroad-1',
+          iconCategory: 6,
+          magnitudeOfDelay: 1,
+          events: [{ description: 'Unrelated distant jam' }],
+        },
+      },
+    ],
+  };
+
+  const tomtomFlow = {
+    flowSegmentData: {
+      currentSpeed: 32,
+      freeFlowSpeed: 80,
+      currentTravelTime: 240,
+      freeFlowTravelTime: 96,
+      confidence: 0.82,
+      roadClosure: false,
+    },
+  };
+
+  const normalizedTT = normalizeTomTomIncidents(tomtomPayload, tomtomFlow, 3.0);
+  assert.equal(normalizedTT.flow.congested, true);
+  assert.equal(normalizedTT.flow.currentSpeedKmh, 32);
+
+  const located = locateIncidentsAhead(
+    { lat, lon, headingDeg: 40, speedKmh: 80 },
+    routeMatch,
+    normalizedTT.items,
+    pack,
+    pack.destination,
+  );
+  // Only the EN1 incident AHEAD should remain (behind and distant off-road incidents filtered out!)
+  assert.equal(located.length, 1);
+  assert.equal(located[0].id, 'tt-ahead-1');
+  assert.equal(located[0].delayMinutes, 8);
+  assert.equal(located[0].positionBasis, 'route-ahead');
+  assert.ok(Math.abs(located[0].distanceAheadKm - expectedAheadKm) < 0.3);
+
+  // HERE v7 normalization check
+  const hereNormalized = normalizeHereTraffic(
+    {
+      sourceUpdated: '2026-12-30T09:00:00Z',
+      results: [
+        {
+          location: {
+            description: { value: 'EN1' },
+            shape: { links: [{ points: [{ lat: aheadLat, lng: aheadLon }] }] },
+          },
+          incidentDetails: {
+            id: 'here-1',
+            type: 'CONSTRUCTION',
+            criticality: 'major',
+            roadClosed: false,
+            description: { value: 'Bridge repair on EN1' },
+          },
+        },
+      ],
+    },
+    {
+      results: [
+        { currentFlow: { speed: 10, freeFlow: 22.22, jamFactor: 6.2, confidence: 0.8 } },
+      ],
+    },
+    3.0,
+  );
+  assert.equal(hereNormalized.items.length, 1);
+  assert.equal(hereNormalized.flow.congested, true);
+  assert.equal(hereNormalized.flow.currentSpeedKmh, 36);
+
+  // Query window check: stays safely below TomTom's 10,000 km² bbox limit
+  const win = computeTrafficQueryWindow({ lat, lon }, routeMatch, pack, pack.destination);
+  const [minLon, minLat, maxLon, maxLat] = win.bbox;
+  assert.ok(maxLat - minLat <= 0.85);
+  assert.ok(maxLon - minLon <= 0.85);
+  assert.ok(win.probePoint.aheadKm >= 1.5);
+});
+

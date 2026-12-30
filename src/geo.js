@@ -356,3 +356,275 @@ export function computeDestinationEstimate(position, routeMatch, pack, destinati
     assumedSpeedKmh: Math.round(speedForEtaKmh),
   };
 }
+
+/**
+ * Finds the next mapped speed-limit change ahead along the route for early warning.
+ * Prioritises speed DROPS (or any mapped <= 80 km/h zone when coming from an unmapped stretch)
+ * so the driver gets calm advance notice before hitting lower-speed road signs.
+ */
+export function findUpcomingSpeedChange(routeMatch, currentLimitKmh, roadSegments, options = {}) {
+  if (!routeMatch?.onRoute || !roadSegments?.length) return null;
+  const minAheadKm = options.minAheadKm ?? 0.08;
+  const lookaheadKm = options.lookaheadKm ?? 1.2;
+
+  let best = null;
+  for (const seg of roadSegments) {
+    if (seg.maxSpeedKmh == null) continue;
+    // Ignore side-street segments off the main highway corridor during lookahead
+    if (seg.isOnMainCorridor === false || (seg.corridorOffsetMeters != null && seg.corridorOffsetMeters > 140)) {
+      continue;
+    }
+
+    const startKm = seg.routeStartKm ?? seg.routeKm;
+    if (startKm == null) continue;
+    const aheadKm = startKm - routeMatch.routeKm;
+    if (aheadKm < minAheadKm || aheadKm > lookaheadKm) continue;
+
+    // Early warning focuses on:
+    // 1. Speed drops when current limit is known
+    // 2. Any mapped speed zone <= 80 km/h when currently in an unknown/unmapped stretch
+    const isDrop = currentLimitKmh != null && seg.maxSpeedKmh < currentLimitKmh;
+    const isMappedZoneFromUnknown = currentLimitKmh == null && seg.maxSpeedKmh <= 80;
+    if (!isDrop && !isMappedZoneFromUnknown) continue;
+
+    if (!best || aheadKm < best.distanceAheadKm) {
+      best = {
+        segment: seg,
+        maxSpeedKmh: seg.maxSpeedKmh,
+        distanceAheadKm: Number(aheadKm.toFixed(2)),
+        distanceAheadMeters: Math.round(aheadKm * 1000),
+        isDrop,
+        source: seg.maxSpeedSource || 'OpenStreetMap',
+      };
+    }
+  }
+  return best;
+}
+
+/**
+ * Finds the next major town/settlement entry boundary ahead along the route (before entering geofence),
+ * giving early warning to watch for reduced town speed signs even where OSM lacks maxspeed tags.
+ */
+export function findUpcomingSettlementApproach(routeMatch, settlements, insideIds, options = {}) {
+  if (!routeMatch?.onRoute || !settlements?.length) return null;
+  const minAheadKm = options.minAheadKm ?? 0.15;
+  const lookaheadKm = options.lookaheadKm ?? 1.5;
+
+  let best = null;
+  for (const s of settlements) {
+    if (insideIds?.has(s.id)) continue;
+    if (s.routeKm == null) continue;
+    const enterRadiusKm = (s.enterRadiusMeters ?? 2500) / 1000;
+    const edgeAheadKm = (s.routeKm - enterRadiusKm) - routeMatch.routeKm;
+    const centerAheadKm = s.routeKm - routeMatch.routeKm;
+
+    // Trigger when approaching the town edge (0.15..1.5 km before geofence entry)
+    if (edgeAheadKm < minAheadKm || edgeAheadKm > lookaheadKm) continue;
+    if (centerAheadKm < 0.2) continue;
+
+    if (!best || edgeAheadKm < best.edgeAheadKm) {
+      best = {
+        settlement: s,
+        edgeAheadKm: Number(edgeAheadKm.toFixed(2)),
+        edgeAheadMeters: Math.round(edgeAheadKm * 1000),
+        centerAheadKm: Number(centerAheadKm.toFixed(1)),
+      };
+    }
+  }
+  return best;
+}
+
+/**
+ * Finds the next road caution feature ahead along the route (toll plaza, speed bump, school, signals, camera).
+ */
+export function findUpcomingCautionZone(routeMatch, cautionZones, options = {}) {
+  if (!routeMatch?.onRoute || !cautionZones?.length) return null;
+  const minAheadKm = options.minAheadKm ?? 0.08;
+  const lookaheadKm = options.lookaheadKm ?? 1.0;
+
+  let best = null;
+  for (const z of cautionZones) {
+    if (z.routeKm == null) continue;
+    const aheadKm = z.routeKm - routeMatch.routeKm;
+    if (aheadKm < minAheadKm || aheadKm > lookaheadKm) continue;
+    if (!best || aheadKm < best.distanceAheadKm) {
+      best = {
+        zone: z,
+        distanceAheadKm: Number(aheadKm.toFixed(2)),
+        distanceAheadMeters: Math.round(aheadKm * 1000),
+      };
+    }
+  }
+  return best;
+}
+
+/**
+ * Projects live/cached traffic incidents onto the active route and ranks incidents AHEAD of the driver.
+ * Filters out incidents already passed behind or far off the active highway corridor.
+ */
+export function locateIncidentsAhead(position, routeMatch, incidents, pack, destination, options = {}) {
+  const maxAheadKm = options.maxAheadKm ?? 60;
+  const maxCorridorOffsetM = options.maxCorridorOffsetM ?? 2500;
+  if (!incidents?.length) return [];
+
+  const located = [];
+  const hasPos = position && Number.isFinite(position.lat) && Number.isFinite(position.lon);
+  const refBearing =
+    hasPos && position.headingDeg != null && (position.speedKmh ?? 0) >= 8
+      ? position.headingDeg
+      : hasPos && destination
+        ? initialBearingDeg(position.lat, position.lon, destination.lat, destination.lon)
+        : null;
+
+  for (const inc of incidents) {
+    const hasCoords = Number.isFinite(inc.lat) && Number.isFinite(inc.lon);
+
+    if (!hasPos || !hasCoords) {
+      located.push({
+        ...inc,
+        distanceAheadKm: null,
+        corridorOffsetMeters: null,
+        positionBasis: hasCoords ? 'no-gps' : 'unlocated',
+        isAhead: true,
+      });
+      continue;
+    }
+
+    const straightM = haversineMeters(position.lat, position.lon, inc.lat, inc.lon);
+    const straightKm = straightM / 1000;
+
+    if (routeMatch?.onRoute && pack?.routePoints?.length >= 2) {
+      const incMatch = matchPointToRoute(inc.lat, inc.lon, pack.routePoints, pack.cumDistKm, {
+        maxOnRouteMeters: maxCorridorOffsetM,
+      });
+      if (!incMatch.onRoute) continue; // Off corridor (e.g. parallel side town road)
+
+      const aheadKm = incMatch.routeKm - routeMatch.routeKm;
+      // Ignore incidents already passed (> 400m behind) or too far ahead
+      if (aheadKm < -0.4 || aheadKm > maxAheadKm) continue;
+
+      located.push({
+        ...inc,
+        distanceAheadKm: Number(Math.max(0, aheadKm).toFixed(1)),
+        straightDistanceKm: Number(straightKm.toFixed(1)),
+        corridorOffsetMeters: Math.round(incMatch.distMeters),
+        routeKm: Number(incMatch.routeKm.toFixed(1)),
+        positionBasis: 'route-ahead',
+        isAhead: true,
+      });
+    } else {
+      if (straightKm > maxAheadKm) continue;
+      if (refBearing != null && straightM > 500) {
+        const bearing = initialBearingDeg(position.lat, position.lon, inc.lat, inc.lon);
+        if (angleDiffDeg(refBearing, bearing) > 85) continue;
+      }
+      located.push({
+        ...inc,
+        distanceAheadKm: Number(straightKm.toFixed(1)),
+        straightDistanceKm: Number(straightKm.toFixed(1)),
+        corridorOffsetMeters: null,
+        positionBasis: 'bearing-ahead',
+        isAhead: true,
+      });
+    }
+  }
+
+  located.sort((a, b) => {
+    if (a.distanceAheadKm == null && b.distanceAheadKm == null) return 0;
+    if (a.distanceAheadKm == null) return 1;
+    if (b.distanceAheadKm == null) return -1;
+    return a.distanceAheadKm - b.distanceAheadKm;
+  });
+
+  return located;
+}
+
+/**
+ * Computes a rolling ahead-of-vehicle bounding box (strictly < 9,000 km² for TomTom v5 compliance)
+ * and a flow probe point ~3 km ahead along the route for real-time traffic queries.
+ */
+export function computeTrafficQueryWindow(position, routeMatch, pack, destination, options = {}) {
+  const aheadKm = options.aheadKm ?? 45;
+  const probeAheadKm = options.probeAheadKm ?? 3.0;
+
+  if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lon)) {
+    // Fallback to Maxixe approach window if no GPS fix yet
+    const lat = destination?.lat ?? -23.8597;
+    const lon = destination?.lon ?? 35.3472;
+    return {
+      bbox: [lon - 0.35, lat - 0.35, lon + 0.35, lat + 0.35],
+      center: { lat, lon },
+      probePoint: { lat, lon, aheadKm: 0 },
+      radiusMeters: 35000,
+    };
+  }
+
+  let samplePts = [[position.lat, position.lon]];
+  let probePoint = { lat: position.lat, lon: position.lon, aheadKm: 0 };
+
+  if (routeMatch?.onRoute && pack?.routePoints?.length >= 2 && pack?.cumDistKm?.length) {
+    const startKm = Math.max(0, routeMatch.routeKm - 3);
+    const endKm = routeMatch.routeKm + aheadKm;
+    const probeTargetKm = routeMatch.routeKm + probeAheadKm;
+    let bestProbeDiff = Infinity;
+
+    for (let i = 0; i < pack.routePoints.length; i++) {
+      const km = pack.cumDistKm[i];
+      if (km >= startKm && km <= endKm) {
+        samplePts.push(pack.routePoints[i]);
+      }
+      const diff = Math.abs(km - probeTargetKm);
+      if (km >= routeMatch.routeKm && diff < bestProbeDiff) {
+        bestProbeDiff = diff;
+        probePoint = {
+          lat: pack.routePoints[i][0],
+          lon: pack.routePoints[i][1],
+          aheadKm: Number((km - routeMatch.routeKm).toFixed(1)),
+        };
+      }
+    }
+  } else {
+    // Off-route: build box spanning 25 km radius around current position shifted slightly toward destination
+    const pad = 0.25;
+    samplePts.push([position.lat - pad, position.lon - pad], [position.lat + pad, position.lon + pad]);
+  }
+
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const [lat, lon] of samplePts) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+  }
+
+  // Pad by ~8 km (0.08 deg) and clamp max span to 0.85 deg (~90 km x 90 km <= 8,100 km² < TomTom 10,000 km² max)
+  const pad = 0.08;
+  minLat -= pad;
+  maxLat += pad;
+  minLon -= pad;
+  maxLon += pad;
+
+  const midLat = (minLat + maxLat) / 2;
+  const midLon = (minLon + maxLon) / 2;
+  if (maxLat - minLat > 0.82) {
+    minLat = midLat - 0.41;
+    maxLat = midLat + 0.41;
+  }
+  if (maxLon - minLon > 0.82) {
+    minLon = midLon - 0.41;
+    maxLon = midLon + 0.41;
+  }
+
+  return {
+    bbox: [
+      Number(minLon.toFixed(5)),
+      Number(minLat.toFixed(5)),
+      Number(maxLon.toFixed(5)),
+      Number(maxLat.toFixed(5)),
+    ],
+    center: { lat: Number(midLat.toFixed(5)), lon: Number(midLon.toFixed(5)) },
+    probePoint,
+    radiusMeters: 35000,
+  };
+}
+

@@ -65,6 +65,8 @@ class RoadCompanionApp {
     this.swRegistration = null;
     this.offlineCheckTimer = null;
     this.trafficTicker = null;
+    this.lastTrafficRefreshAt = 0;
+    this.lastTrafficQueryKm = null;
   }
 
   async init() {
@@ -109,8 +111,9 @@ class RoadCompanionApp {
     // Load or seed bundled EN1 corridor pack
     await this.ensureBaselinePack();
     await this.traffic.init();
-    if (this.settings.trafficFeedUrl && navigator.onLine) {
-      this.traffic.refresh(true);
+    if (this.traffic.isConfigured() && navigator.onLine) {
+      this.traffic.refresh(true, { pack: this.activePack, destination: this.engine.destination });
+      this.lastTrafficRefreshAt = Date.now();
     }
 
     // Load recent persisted alert log
@@ -128,9 +131,20 @@ class RoadCompanionApp {
     this.renderVoiceDiagnostics(this.speech.getDiagnostics());
     this.renderSimTracks();
 
-    // Periodically re-evaluate traffic staleness timestamps (every 30s)
+    // Periodically re-evaluate traffic staleness timestamps (every 30s) and rolling refresh when driving
     this.trafficTicker = setInterval(() => {
-      this.renderTraffic(this.traffic.getState());
+      const now = Date.now();
+      this.renderTraffic(this.traffic.getState(now));
+      const refreshMs = Math.max(1, Number(this.settings.trafficRefreshMinutes || 3)) * 60000;
+      if (
+        this.isTripActive() &&
+        this.traffic.isConfigured() &&
+        navigator.onLine &&
+        now - this.lastTrafficRefreshAt >= refreshMs
+      ) {
+        this.lastTrafficRefreshAt = now;
+        this.traffic.refresh(true);
+      }
     }, 30000);
   }
 
@@ -266,6 +280,8 @@ class RoadCompanionApp {
     });
 
     const toggleBindings = [
+      ['togEarlySpeed', 'earlySpeedWarning'],
+      ['togCautionZones', 'cautionZoneAlerts'],
       ['togSpeedLimit', 'speedLimitAlerts'],
       ['togSpeeding', 'speedingAlerts'],
       ['togSettlements', 'settlementAlerts'],
@@ -280,6 +296,12 @@ class RoadCompanionApp {
         this.saveSettings();
       });
     }
+
+    $('earlyWarnMetersInput').addEventListener('change', e => {
+      this.settings.earlyWarningMeters = Math.max(350, Math.min(1500, Number(e.target.value) || 800));
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
 
     const catBindings = [
       ['catFuel', 'fuel'],
@@ -314,6 +336,19 @@ class RoadCompanionApp {
       this.saveSettings();
     });
 
+    $('trafficProviderSelect').addEventListener('change', e => {
+      this.settings.trafficProvider = e.target.value;
+      this.updateTrafficProviderFields();
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('trafficApiKeyInput').addEventListener('change', e => {
+      this.settings.trafficApiKey = e.target.value.trim();
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
     $('trafficUrlInput').addEventListener('change', e => {
       this.settings.trafficFeedUrl = e.target.value.trim();
       this.applySettingsToSystems();
@@ -327,24 +362,93 @@ class RoadCompanionApp {
     });
 
     $('refreshTrafficBtn').addEventListener('click', () => {
-      this.traffic.refresh(navigator.onLine);
+      this.lastTrafficRefreshAt = Date.now();
+      this.traffic.refresh(navigator.onLine, {
+        position: this.lastSnapshot?.position || null,
+        routeMatch: this.lastSnapshot?.routeMatch || null,
+        pack: this.activePack,
+        destination: this.engine.destination,
+      });
     });
+
+    $('trafficQuickActionBtn').addEventListener('click', () => {
+      if (this.traffic.isConfigured()) {
+        this.lastTrafficRefreshAt = Date.now();
+        this.traffic.refresh(navigator.onLine);
+      } else {
+        this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+        $('voiceDialog').showModal();
+      }
+    });
+
+    $('enrichTomTomSpeedBtn').addEventListener('click', () => this.enrichSpeedLimitsWithTomTom());
 
     // Simulator extra acceptance test buttons
     $('simLiveTrafficBtn').addEventListener('click', async () => {
+      // Inject located EN1 incidents: 2 ahead along the route + 1 passed behind (which must be filtered out!)
+      const pack = this.activePack;
+      let refKm = this.lastSnapshot?.routeMatch?.onRoute ? this.lastSnapshot.routeMatch.routeKm : 350;
+      const pointAtKm = km => {
+        if (!pack?.routePoints?.length) return [-24.47, 35.02];
+        const idx = pack.cumDistKm.findIndex(d => d >= km);
+        return pack.routePoints[idx >= 0 ? idx : pack.routePoints.length - 1];
+      };
+      // Ensure we have a position on EN1 if none yet
+      if (!this.lastSnapshot) {
+        const [lat, lon] = pointAtKm(refKm);
+        await this.handlePositionFix({
+          lat, lon, accuracy: 9, speedMps: 80 / 3.6, headingDeg: 40, timestamp: Date.now(), simulated: true, note: 'EN1 Traffic Check Position',
+        });
+        refKm = this.lastSnapshot?.routeMatch?.routeKm ?? refKm;
+      }
+      const [aheadNearLat, aheadNearLon] = pointAtKm(refKm + 4.5);
+      const [aheadFarLat, aheadFarLon] = pointAtKm(refKm + 16.0);
+      const [behindLat, behindLon] = pointAtKm(Math.max(0, refKm - 6.0));
+
       await this.traffic.setManualReport(
         {
           incidents: [
             {
-              id: `sim-inc-${Date.now()}`,
-              title: 'Roadworks single-lane traffic on EN1 near Lindela',
+              id: `sim-behind-${Date.now()}`,
+              title: 'Passed incident behind vehicle (should be hidden)',
+              road: 'EN1',
+              severity: 'minor',
+              lat: behindLat,
+              lon: behindLon,
+              reportedAt: new Date().toISOString(),
+            },
+            {
+              id: `sim-ahead-1-${Date.now()}`,
+              title: 'Roadworks single-lane bridge control',
+              road: 'EN1',
+              severity: 'major',
+              delayMinutes: 11,
+              lat: aheadNearLat,
+              lon: aheadNearLon,
+              reportedAt: new Date().toISOString(),
+            },
+            {
+              id: `sim-ahead-2-${Date.now()}`,
+              title: 'Broken down truck partially blocking northbound lane',
               road: 'EN1',
               severity: 'moderate',
+              delayMinutes: 5,
+              lat: aheadFarLat,
+              lon: aheadFarLon,
               reportedAt: new Date().toISOString(),
             },
           ],
+          flow: {
+            provider: 'Simulated Live Flow',
+            currentSpeedKmh: 34,
+            freeFlowSpeedKmh: 80,
+            confidence: 0.85,
+            roadClosure: false,
+            congested: true,
+            probeAheadKm: 3.0,
+          },
         },
-        'Simulated Traffic Feed',
+        'Simulated Located Traffic (EN1)',
       );
       $('simDialog').close();
     });
@@ -371,7 +475,6 @@ class RoadCompanionApp {
 
     $('simQuotaFailBtn').addEventListener('click', async () => {
       try {
-        // Attempt saving a dummy object against an artificially tiny 0.001 MB cap
         const huge = { id: 'quota-test', data: 'x'.repeat(200000) };
         await this.storage.saveCorridorPack(huge, 0.05);
       } catch (err) {
@@ -394,6 +497,14 @@ class RoadCompanionApp {
     });
   }
 
+  updateTrafficProviderFields() {
+    const p = this.settings.trafficProvider || 'none';
+    $('trafficApiKeyWrap').hidden = p !== 'tomtom' && p !== 'here';
+    $('trafficUrlWrap').hidden = p !== 'custom';
+    $('enrichTomTomSpeedBtn').hidden = p !== 'tomtom';
+    $('trafficQuickActionBtn').textContent = this.traffic.isConfigured() ? 'Refresh' : 'Setup';
+  }
+
   applyTheme() {
     const root = document.documentElement;
     if (this.settings.theme === 'light' || this.settings.theme === 'dark') {
@@ -414,9 +525,13 @@ class RoadCompanionApp {
       muted: this.settings.muted,
     });
     this.traffic.configure({
+      provider: this.settings.trafficProvider,
+      apiKey: this.settings.trafficApiKey,
       feedUrl: this.settings.trafficFeedUrl,
       staleMinutes: this.settings.trafficStaleMinutes,
+      language: this.settings.language,
     });
+    this.updateTrafficProviderFields();
     this.updateMuteButton();
   }
 
@@ -426,6 +541,9 @@ class RoadCompanionApp {
     $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
     $('rateRange').value = String(this.settings.rate);
     $('rateValueText').textContent = `${Number(this.settings.rate).toFixed(2)}×`;
+    $('togEarlySpeed').checked = Boolean(this.settings.earlySpeedWarning);
+    $('earlyWarnMetersInput').value = String(this.settings.earlyWarningMeters || 800);
+    $('togCautionZones').checked = Boolean(this.settings.cautionZoneAlerts);
     $('togSpeedLimit').checked = Boolean(this.settings.speedLimitAlerts);
     $('togSpeeding').checked = Boolean(this.settings.speedingAlerts);
     $('speedingTolInput').value = String(this.settings.speedingToleranceKmh);
@@ -441,8 +559,11 @@ class RoadCompanionApp {
     $('maxAccInput').value = String(this.settings.maxAccuracyMeters);
     $('togWakeLock').checked = Boolean(this.settings.wakeLockEnabled);
     $('storageLimitInput').value = String(this.settings.storageLimitMb);
+    $('trafficProviderSelect').value = this.settings.trafficProvider || 'none';
+    $('trafficApiKeyInput').value = this.settings.trafficApiKey || '';
     $('trafficUrlInput').value = this.settings.trafficFeedUrl || '';
     $('trafficStaleInput').value = String(this.settings.trafficStaleMinutes || 15);
+    this.updateTrafficProviderFields();
   }
 
   async saveSettings() {
@@ -464,7 +585,13 @@ class RoadCompanionApp {
     const activePackId = await this.storage.getKV('activePackId', null).catch(() => null);
     let chosen = packs.find(p => p.id === activePackId) || packs[0] || null;
 
-    if (!chosen) {
+    // Seed or auto-upgrade bundled v1.0.0 baseline pack to v1.1.0 (preserving TomTom +tt enrichment)
+    const needsSeedOrUpgrade =
+      !chosen ||
+      (chosen.id === 'mozambique-en1-maxixe-v1' && chosen.version === '1.0.0') ||
+      (chosen.id === 'mozambique-en1-maputo-maxixe-v1' && chosen.version === '1.0.0');
+
+    if (needsSeedOrUpgrade) {
       try {
         const res = await fetch(BUNDLED_PACK_URL);
         if (res.ok) {
@@ -477,7 +604,9 @@ class RoadCompanionApp {
           }
         }
       } catch (err) {
-        this.showBanner('Offline Data Missing', `Could not load baseline EN1 corridor pack (${err.message}).`);
+        if (!chosen) {
+          this.showBanner('Offline Data Missing', `Could not load baseline EN1 corridor pack (${err.message}).`);
+        }
       }
     }
 
@@ -744,6 +873,29 @@ class RoadCompanionApp {
     this.lastSnapshot = snap;
     this.renderTelemetry(snap, fix);
 
+    // Keep TrafficManager updated with vehicle position & route progress so distances ahead update live
+    this.traffic.updateContext({
+      position: snap.position,
+      routeMatch: snap.routeMatch,
+      pack: this.activePack,
+      destination: this.engine.destination,
+    });
+    this.renderTraffic(this.traffic.getState());
+
+    // Non-blocking rolling live traffic refresh on first fix or after moving >= 15 km along EN1
+    if (!fix.simulated && this.traffic.isConfigured() && navigator.onLine) {
+      const now = Date.now();
+      const refreshMs = Math.max(1, Number(this.settings.trafficRefreshMinutes || 3)) * 60000;
+      const currKm = snap.routeMatch?.onRoute ? snap.routeMatch.routeKm : null;
+      const movedFar =
+        currKm != null && (this.lastTrafficQueryKm == null || Math.abs(currKm - this.lastTrafficQueryKm) >= 15);
+      if (this.lastTrafficRefreshAt === 0 || now - this.lastTrafficRefreshAt >= refreshMs || movedFar) {
+        this.lastTrafficRefreshAt = now;
+        this.lastTrafficQueryKm = currKm;
+        this.traffic.refresh(true);
+      }
+    }
+
     // Record live (non-simulated) fixes locally to IndexedDB without blocking UI
     if (!fix.simulated && this.currentTrip) {
       this.currentTrip.fixCount++;
@@ -782,7 +934,18 @@ class RoadCompanionApp {
   }
 
   renderTelemetry(snap, rawFix) {
-    const { position, gpsQuality, mappedLimitKmh, limitStatus, speeding, matchedRoadName } = snap;
+    const {
+      position,
+      gpsQuality,
+      mappedLimitKmh,
+      matchedLimitSource,
+      limitStatus,
+      speeding,
+      matchedRoadName,
+      upcomingSpeedChange,
+      upcomingSettlement,
+      upcomingCaution,
+    } = snap;
 
     // Speed
     $('speedValue').textContent = position.speedKmh != null ? String(position.speedKmh) : '--';
@@ -817,7 +980,8 @@ class RoadCompanionApp {
       sign.dataset.state = speeding ? 'speeding' : 'mapped';
       $('speedLimitValue').textContent = String(mappedLimitKmh);
       $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : 'MAPPED';
-      $('limitCaption').textContent = 'Mapped OSM limit · Signs take precedence';
+      const srcLabel = matchedLimitSource === 'TomTom Snap to Roads' ? 'TomTom' : 'OSM';
+      $('limitCaption').textContent = `${srcLabel} mapped · Signs take precedence`;
     } else {
       sign.dataset.state = 'unknown';
       $('speedLimitValue').textContent = '?';
@@ -828,6 +992,39 @@ class RoadCompanionApp {
           : limitStatus === 'no-data'
             ? 'No offline speed data — follow road signs'
             : 'Limit not mapped here — follow road signs';
+    }
+
+    // Early Warning Lookahead Strip (calm advance notice before speed drops, towns, or cautions)
+    const earlyStrip = $('earlyWarningStrip');
+    if (upcomingSpeedChange) {
+      const distStr =
+        upcomingSpeedChange.distanceAheadMeters < 1000
+          ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} m`
+          : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} km`;
+      $('earlyWarningBadge').textContent = upcomingSpeedChange.isDrop
+        ? `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`
+        : `AHEAD ${upcomingSpeedChange.maxSpeedKmh}`;
+      $('earlyWarningText').textContent =
+        `Mapped limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} — watch road signs.`;
+      earlyStrip.hidden = false;
+    } else if (upcomingCaution) {
+      const distStr =
+        upcomingCaution.distanceAheadMeters < 1000
+          ? `${Math.round(upcomingCaution.distanceAheadMeters / 50) * 50} m`
+          : `${upcomingCaution.distanceAheadKm.toFixed(1)} km`;
+      $('earlyWarningBadge').textContent = 'CAUTION';
+      $('earlyWarningText').textContent = `${upcomingCaution.zone.label} ahead in ${distStr} — check signs and slow as needed.`;
+      earlyStrip.hidden = false;
+    } else if (upcomingSettlement) {
+      const distStr =
+        upcomingSettlement.edgeAheadMeters < 1000
+          ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} m`
+          : `${upcomingSettlement.edgeAheadKm.toFixed(1)} km`;
+      $('earlyWarningBadge').textContent = 'TOWN AHEAD';
+      $('earlyWarningText').textContent = `Approaching ${upcomingSettlement.settlement.name} in ${distStr} — watch for reduced town speed signs.`;
+      earlyStrip.hidden = false;
+    } else {
+      earlyStrip.hidden = true;
     }
 
     // Settlement
@@ -896,7 +1093,12 @@ class RoadCompanionApp {
   renderTraffic(state) {
     const badge = $('trafficStatusBadge');
     badge.textContent = state.badge;
-    badge.dataset.tone = state.isLive ? 'ok' : state.status === 'unconfigured' ? 'neutral' : 'warn';
+    badge.dataset.tone =
+      state.isLive && !state.flow?.congested && !state.flow?.roadClosure
+        ? 'ok'
+        : state.status === 'unconfigured'
+          ? 'neutral'
+          : 'warn';
     $('trafficSummary').textContent = state.summary;
 
     const list = $('trafficItemsList');
@@ -906,9 +1108,14 @@ class RoadCompanionApp {
       for (const item of state.items.slice(0, 5)) {
         const li = document.createElement('li');
         li.className = 'incident-item';
+        const aheadTag =
+          item.distanceAheadKm != null
+            ? `Ahead ${item.distanceAheadKm} km${item.positionBasis === 'route-ahead' ? ' on route' : ''} · `
+            : '';
+        const delayTag = item.delayMinutes ? ` (+${item.delayMinutes} min)` : '';
         const road = item.road ? `[${item.road}] ` : '';
         const statusPrefix = state.isLive ? '' : '(Cached / unverified) ';
-        li.textContent = `${statusPrefix}${road}${item.title}`;
+        li.textContent = `${statusPrefix}${aheadTag}${road}${item.title}${delayTag}`;
         list.appendChild(li);
       }
     } else {
@@ -919,19 +1126,61 @@ class RoadCompanionApp {
   handleNewTrafficIncidents(items, state) {
     if (!this.settings.trafficAlerts || !items.length) return;
     const top = items[0];
-    const prefix = state.isLive ? 'Traffic report' : 'Cached traffic report';
+    const prefix = state.isLive ? 'Live traffic ahead' : 'Cached traffic report';
+    const distPart = top.distanceAheadKm != null ? ` in ${top.distanceAheadKm} kilometres` : '';
+    const delayPart = top.delayMinutes ? `, delay about ${top.delayMinutes} minutes` : '';
     const alert = {
       id: `al-traffic-${Date.now()}`,
       category: 'traffic',
       priority: 1,
       dedupKey: `traffic:${top.id}`,
-      shortLabel: `${prefix}: ${top.title}`,
-      text: `${prefix}: ${top.title}.`,
+      shortLabel: `${prefix}${distPart}: ${top.title}${top.delayMinutes ? ` (+${top.delayMinutes}m)` : ''}`,
+      text: `${prefix}${distPart}: ${top.title}${delayPart}.`,
       timestamp: Date.now(),
     };
     this.speech.enqueue(alert);
     this.storage.addAlert(alert).catch(() => {});
     this.prependAlertRow(alert);
+  }
+
+  async enrichSpeedLimitsWithTomTom() {
+    if (!this.activePack) {
+      this.showBanner('No Corridor Pack', 'Load or download a corridor pack first.');
+      return;
+    }
+    const apiKey = ($('trafficApiKeyInput').value || this.settings.trafficApiKey || '').trim();
+    if (!apiKey) {
+      this.showBanner('TomTom Key Needed', 'Paste your free TomTom API key (developer.tomtom.com) above, then tap Enrich Offline Speed Limits.');
+      return;
+    }
+    this.settings.trafficApiKey = apiKey;
+    await this.saveSettings();
+
+    const wrap = $('enrichProgressWrap');
+    const bar = $('enrichProgressBar');
+    const txt = $('enrichProgressText');
+    const btn = $('enrichTomTomSpeedBtn');
+    wrap.hidden = false;
+    btn.disabled = true;
+
+    try {
+      const updated = await this.downloader.enrichSpeedLimitsWithTomTom({
+        pack: this.activePack,
+        apiKey,
+        storageLimitMb: this.settings.storageLimitMb,
+        onProgress: p => {
+          bar.value = p.percent;
+          txt.textContent = p.message;
+        },
+      });
+      this.setActivePack(updated);
+      await this.verifyOfflineReadiness();
+      this.renderSimTracks();
+    } catch (err) {
+      txt.textContent = `Speed enrichment paused: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   speakCurrentStatus() {

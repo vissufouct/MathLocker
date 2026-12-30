@@ -4,7 +4,7 @@
  * cleans old cache versions on activate, and exposes cache verification over postMessage.
  */
 
-const CACHE_VERSION = 'road-companion-v2.0.0';
+const CACHE_VERSION = 'road-companion-v2.1.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
