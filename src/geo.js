@@ -100,6 +100,40 @@ export function buildCumulativeDistKm(points) {
 }
 
 /**
+ * Returns the same corridor pack oriented the other way (e.g. Maxixe -> Maputo), so every
+ * "ahead along the route" helper works unchanged on the return trip. Does not mutate the input.
+ */
+export function reversePack(pack) {
+  if (!pack?.routePoints?.length) return pack;
+  const cum = pack.cumDistKm?.length === pack.routePoints.length
+    ? pack.cumDistKm
+    : buildCumulativeDistKm(pack.routePoints);
+  const totalKm = cum[cum.length - 1];
+  const flip = km => (km == null ? km : Number((totalKm - km).toFixed(3)));
+  const flipItem = item => {
+    const out = { ...item, routeKm: flip(item.routeKm) };
+    if (item.routeStartKm != null || item.routeEndKm != null) {
+      out.routeStartKm = flip(item.routeEndKm ?? item.routeStartKm);
+      out.routeEndKm = flip(item.routeStartKm ?? item.routeEndKm);
+    }
+    return out;
+  };
+  const flipAll = list => (list ? list.map(flipItem).reverse() : list);
+  return {
+    ...pack,
+    origin: pack.destination,
+    destination: pack.origin ?? pack.destination,
+    routePoints: [...pack.routePoints].reverse(),
+    cumDistKm: cum.map(flip).reverse(),
+    roadSegments: flipAll(pack.roadSegments),
+    settlements: flipAll(pack.settlements),
+    pois: flipAll(pack.pois),
+    cautionZones: flipAll(pack.cautionZones),
+    beachEntrances: flipAll(pack.beachEntrances),
+  };
+}
+
+/**
  * Matches a GPS point to a route polyline.
  */
 export function matchPointToRoute(lat, lon, routePoints, cumDistKm, options = {}) {
@@ -199,7 +233,9 @@ export function matchRoadSegment(lat, lon, headingDeg, speedKmh, roadSegments, o
 
     let alignmentDeg = 0;
     if (checkHeading) {
-      alignmentDeg = bidirectionalAlignmentDeg(headingDeg, segBestBearing);
+      alignmentDeg = options.directional
+        ? angleDiffDeg(headingDeg, segBestBearing)
+        : bidirectionalAlignmentDeg(headingDeg, segBestBearing);
       if (alignmentDeg > maxAlignmentDeg) continue;
     }
 

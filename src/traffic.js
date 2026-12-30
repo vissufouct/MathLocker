@@ -13,7 +13,7 @@
 
 import { locateIncidentsAhead, computeTrafficQueryWindow } from './geo.js';
 
-const TOMTOM_CATEGORIES = {
+const TOMTOM_CATEGORIES_EN = {
   0: 'Road incident',
   1: 'Accident',
   2: 'Fog',
@@ -27,6 +27,22 @@ const TOMTOM_CATEGORIES = {
   10: 'High winds',
   11: 'Flooding',
   14: 'Broken down vehicle',
+};
+
+const TOMTOM_CATEGORIES_PT = {
+  0: 'Incidente na estrada',
+  1: 'Acidente',
+  2: 'Nevoeiro',
+  3: 'Condições perigosas',
+  4: 'Chuva forte',
+  5: 'Gelo',
+  6: 'Engarrafamento',
+  7: 'Faixa cortada',
+  8: 'Estrada cortada',
+  9: 'Obras na estrada',
+  10: 'Vento forte',
+  11: 'Inundação',
+  14: 'Veículo avariado',
 };
 
 const TOMTOM_SEVERITY = {
@@ -61,15 +77,16 @@ function geometryAnchor(geom) {
 /**
  * Normalizes TomTom Traffic Incident Details v5 JSON response.
  */
-export function normalizeTomTomIncidents(payload, flowData = null, probeAheadKm = 0) {
+export function normalizeTomTomIncidents(payload, flowData = null, probeAheadKm = 0, isPt = true) {
   const now = Date.now();
   const seen = new Set();
   const items = [];
+  const categories = isPt ? TOMTOM_CATEGORIES_PT : TOMTOM_CATEGORIES_EN;
 
   for (const inc of payload?.incidents || []) {
     const p = inc.properties || {};
     const { lat, lon } = geometryAnchor(inc.geometry);
-    const catLabel = TOMTOM_CATEGORIES[p.iconCategory] || 'Road incident';
+    const catLabel = categories[p.iconCategory] || categories[0];
     const eventDesc = p.events?.[0]?.description?.trim();
     const road = Array.isArray(p.roadNumbers) && p.roadNumbers.length ? p.roadNumbers.join('/') : null;
     const span = p.from && p.to ? `${p.from} → ${p.to}` : p.from || p.to || null;
@@ -118,7 +135,7 @@ export function normalizeTomTomIncidents(payload, flowData = null, probeAheadKm 
   }
 
   return {
-    source: 'TomTom Live Traffic (MZ)',
+    source: 'TomTom',
     fetchedAt: now,
     items,
     flow: flowSummary,
@@ -128,7 +145,7 @@ export function normalizeTomTomIncidents(payload, flowData = null, probeAheadKm 
 /**
  * Normalizes HERE Traffic API v7 incidents + flow JSON responses.
  */
-export function normalizeHereTraffic(incidentsPayload, flowPayload = null, probeAheadKm = 0) {
+export function normalizeHereTraffic(incidentsPayload, flowPayload = null, probeAheadKm = 0, isPt = true) {
   const now = Date.now();
   const seen = new Set();
   const items = [];
@@ -138,7 +155,7 @@ export function normalizeHereTraffic(incidentsPayload, flowPayload = null, probe
     const pt = r.location?.shape?.links?.[0]?.points?.[0] || null;
     const lat = pt?.lat != null ? Number(pt.lat) : null;
     const lon = pt?.lng != null ? Number(pt.lng) : null;
-    const desc = d.description?.value || d.summary?.value || d.type || 'Traffic incident';
+    const desc = d.description?.value || d.summary?.value || d.type || (isPt ? 'Incidente de trânsito' : 'Traffic incident');
     const road = r.location?.description?.value || null;
     const id = String(d.id || `here-${desc.toLowerCase()}-${lat ?? 0}-${lon ?? 0}`);
     if (seen.has(id)) continue;
@@ -146,7 +163,7 @@ export function normalizeHereTraffic(incidentsPayload, flowPayload = null, probe
 
     items.push({
       id,
-      title: d.roadClosed ? `Road closed: ${desc}` : desc,
+      title: d.roadClosed ? `${isPt ? 'Estrada cortada' : 'Road closed'}: ${desc}` : desc,
       category: d.type || 'Incident',
       severity: d.roadClosed ? 'critical' : String(d.criticality || 'moderate').toLowerCase(),
       road,
@@ -190,7 +207,7 @@ export function normalizeHereTraffic(incidentsPayload, flowPayload = null, probe
   }
 
   return {
-    source: 'HERE Live Traffic',
+    source: 'HERE',
     fetchedAt: now,
     items,
     flow: flowSummary,
@@ -231,7 +248,7 @@ export function normalizeTrafficPayload(payload, sourceLabel = 'Configured feed'
   const items = [];
 
   for (const r of rawItems) {
-    const title = String(r.headline || r.title || r.event_type || r.description || 'Road incident').trim();
+    const title = String(r.headline || r.title || r.event_type || r.description || 'Incidente na estrada').trim();
     const severity = String(r.severity || 'moderate').toLowerCase();
     const road = r.road || r.roads?.[0]?.name || r.location || null;
     const lat = r.lat ?? r.geography?.coordinates?.[1] ?? null;
@@ -291,8 +308,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
         status: 'unconfigured',
         isLive: false,
         isStale: false,
-        badge: 'No live provider',
-        summary: 'Connect a free TomTom (2,500 req/day, Mozambique coverage) or HERE key under Live Traffic & Speeds to get located incidents and live slowdowns ahead.',
+        badge: 'Sem serviço',
+        summary: 'Junte uma chave gratuita TomTom ou HERE em Voz e avisos para ver incidentes e trânsito lento à frente.',
         items: [],
         flow: null,
         fetchedAt: null,
@@ -304,8 +321,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
         status: 'offline-none',
         isLive: false,
         isStale: true,
-        badge: 'Offline · Unverified',
-        summary: 'Offline with no cached traffic reports. Do not assume the road is clear.',
+        badge: 'Offline · por confirmar',
+        summary: 'Sem Internet e sem registos de trânsito. Não assuma que a estrada está livre.',
         items: [],
         flow: null,
         fetchedAt: null,
@@ -318,8 +335,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
         status: 'error',
         isLive: false,
         isStale: true,
-        badge: 'Feed error',
-        summary: `Traffic refresh failed (${lastError}).${retrySec ? ` Retrying in ${retrySec}s.` : ''} Cannot confirm road status.`,
+        badge: 'Erro',
+        summary: `Falha ao actualizar o trânsito (${lastError}).${retrySec ? ` Nova tentativa em ${retrySec} s.` : ''} Estado da estrada por confirmar.`,
         items: [],
         flow: null,
         fetchedAt: null,
@@ -330,8 +347,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
       status: 'pending',
       isLive: false,
       isStale: false,
-      badge: 'Checking…',
-      summary: 'Awaiting first live traffic check along your route.',
+      badge: 'A verificar…',
+      summary: 'À espera da primeira consulta de trânsito.',
       items: [],
       flow: null,
       fetchedAt: null,
@@ -346,11 +363,11 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
   const countLabel =
     aheadCount === 0
       ? (totalCachedCount > 0
-          ? `0 incidents ahead on route (${totalCachedCount} off-route/passed)`
-          : '0 incidents reported ahead')
-      : `${aheadCount} incident${aheadCount === 1 ? '' : 's'} ahead`;
+          ? `0 incidentes à frente (${totalCachedCount} fora da rota ou já ultrapassados)`
+          : '0 incidentes comunicados à frente')
+      : `${aheadCount} ${aheadCount === 1 ? 'incidente' : 'incidentes'} à frente`;
 
-  const timeStr = new Date(cacheRecord.fetchedAt).toLocaleTimeString([], {
+  const timeStr = new Date(cacheRecord.fetchedAt).toLocaleTimeString('pt-PT', {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -358,10 +375,10 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
   const flow = cacheRecord.flow || null;
   const flowNote = flow
     ? flow.roadClosure
-      ? ' · Road closure detected ahead!'
+      ? ' · Estrada cortada à frente!'
       : flow.congested
-        ? ` · Slow traffic ahead: ${flow.currentSpeedKmh} km/h vs ${flow.freeFlowSpeedKmh} km/h normal`
-        : ` · Flow ahead: ${flow.currentSpeedKmh} km/h (free flow ${flow.freeFlowSpeedKmh} km/h)`
+        ? ` · Trânsito lento à frente: ${flow.currentSpeedKmh} km/h (normal ${flow.freeFlowSpeedKmh} km/h)`
+        : ` · Circulação à frente: ${flow.currentSpeedKmh} km/h (normal ${flow.freeFlowSpeedKmh} km/h)`
     : '';
 
   if (!isOnline) {
@@ -369,8 +386,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
       status: 'offline-cached',
       isLive: false,
       isStale: true,
-      badge: `Offline · Cached (${ageMinutes}m ago)`,
-      summary: `Offline — showing cached report from ${timeStr} (${countLabel}). Unverified; do not assume no new incidents.`,
+      badge: `Offline · há ${ageMinutes} min`,
+      summary: `Sem Internet: registo das ${timeStr} (${countLabel}). Por confirmar; pode haver novos incidentes.`,
       items: locatedItems,
       flow,
       fetchedAt: cacheRecord.fetchedAt,
@@ -380,13 +397,13 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
   }
 
   if (isStale || lastError) {
-    const errNote = lastError ? ` Refresh error: ${lastError}.` : '';
+    const errNote = lastError ? ` Erro ao actualizar: ${lastError}.` : '';
     return {
       status: 'stale',
       isLive: false,
       isStale: true,
-      badge: `Stale (${ageMinutes}m ago)`,
-      summary: `Cached report from ${timeStr} is stale (${countLabel}).${errNote} Not live.`,
+      badge: `Desactualizado (${ageMinutes} min)`,
+      summary: `O registo das ${timeStr} está desactualizado (${countLabel}).${errNote}`,
       items: locatedItems,
       flow,
       fetchedAt: cacheRecord.fetchedAt,
@@ -399,8 +416,8 @@ export function evaluateTrafficState(cacheRecord, options = {}) {
     status: 'live',
     isLive: true,
     isStale: false,
-    badge: flow?.congested || flow?.roadClosure ? `Live · Delay (${timeStr})` : `Live · ${timeStr}`,
-    summary: `${cacheRecord.source || 'Live feed'} checked ${timeStr} (${ageMinutes}m ago): ${countLabel}${flowNote}.`,
+    badge: flow?.congested || flow?.roadClosure ? `Em directo · demora (${timeStr})` : `Em directo · ${timeStr}`,
+    summary: `${cacheRecord.source || 'Fonte em directo'}, às ${timeStr} (há ${ageMinutes} min): ${countLabel}${flowNote}.`,
     items: locatedItems,
     flow,
     fetchedAt: cacheRecord.fetchedAt,
@@ -474,6 +491,10 @@ export class TrafficManager {
       this._clearRetry();
     }
     this._emit();
+  }
+
+  _isPt() {
+    return String(this.language || 'pt-PT').toLowerCase().startsWith('pt');
   }
 
   isConfigured() {
@@ -554,14 +575,14 @@ export class TrafficManager {
     ]);
 
     if (!incRes.ok) {
-      if (incRes.status === 403) throw new Error('TomTom API key rejected (HTTP 403)');
-      if (incRes.status === 429) throw new Error('TomTom rate/quota limit reached (HTTP 429)');
+      if (incRes.status === 403) throw new Error('chave TomTom recusada (HTTP 403)');
+      if (incRes.status === 429) throw new Error('limite de pedidos TomTom atingido (HTTP 429)');
       throw new Error(`TomTom HTTP ${incRes.status}`);
     }
 
     const incJson = await incRes.json();
     const flowJson = flowRes && flowRes.ok ? await flowRes.json().catch(() => null) : null;
-    return normalizeTomTomIncidents(incJson, flowJson, win.probePoint.aheadKm);
+    return normalizeTomTomIncidents(incJson, flowJson, win.probePoint.aheadKm, this._isPt());
   }
 
   async _fetchHere(ctx, signal) {
@@ -582,14 +603,14 @@ export class TrafficManager {
     ]);
 
     if (!incRes.ok) {
-      if (incRes.status === 401 || incRes.status === 403) throw new Error(`HERE API key rejected (HTTP ${incRes.status})`);
-      if (incRes.status === 429) throw new Error('HERE rate limit reached (HTTP 429)');
+      if (incRes.status === 401 || incRes.status === 403) throw new Error(`chave HERE recusada (HTTP ${incRes.status})`);
+      if (incRes.status === 429) throw new Error('limite de pedidos HERE atingido (HTTP 429)');
       throw new Error(`HERE HTTP ${incRes.status}`);
     }
 
     const incJson = await incRes.json();
     const flowJson = flowRes && flowRes.ok ? await flowRes.json().catch(() => null) : null;
-    return normalizeHereTraffic(incJson, flowJson, win.probePoint.aheadKm);
+    return normalizeHereTraffic(incJson, flowJson, win.probePoint.aheadKm, this._isPt());
   }
 
   async _fetchCustom(signal) {
@@ -642,7 +663,7 @@ export class TrafficManager {
         const state = this.getState(Date.now(), isOnline);
         this._notifyFresh(state);
       } catch (err) {
-        this.lastError = err.name === 'AbortError' ? 'timeout' : err.message || 'network error';
+        this.lastError = err.name === 'AbortError' ? 'sem resposta' : err.message || 'erro de rede';
         this._scheduleBackoffRetry();
       } finally {
         clearTimeout(timer);
@@ -676,12 +697,12 @@ export class TrafficManager {
       now - this.lastFlowAlertAt >= 10 * 60 * 1000
     ) {
       this.lastFlowAlertAt = now;
-      const isPt = String(this.language || 'pt-PT').toLowerCase().startsWith('pt');
+      const isPt = this._isPt();
       freshItems.unshift({
         id: `flow-${now}`,
         title: isPt
           ? (state.flow.roadClosure
-              ? 'Possível corte de estrada detetado'
+              ? 'Possível corte de estrada detectado'
               : `Trânsito lento: circulação a ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`)
           : (state.flow.roadClosure
               ? 'Possible road closure detected'

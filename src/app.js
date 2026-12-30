@@ -5,11 +5,13 @@
 
 import {
   RoadEngine,
+  N1_LIMIT_KMH,
   DEFAULT_SETTINGS,
   VEHICLE_CATEGORIES,
   resolveVehicleCategory,
   POI_CATEGORY_LABELS,
   POI_CATEGORY_LABELS_PT,
+  CAUTION_LABELS_PT,
   isPortugueseLang,
   formatEtaSpeech,
 } from './road-engine.js';
@@ -17,6 +19,7 @@ import { CompanionStorage, buildGpxExport, isQuotaError } from './storage.js';
 import { SpeechController } from './speech.js';
 import { TrafficManager } from './traffic.js';
 import { CorridorDownloader, MOZAMBIQUE_PRESETS } from './downloader.js';
+import { localizePack, formatKmPt, formatDistancePt } from './locale-pt.js';
 import { buildSimulationTracks, TrackSimulator } from './simulator.js';
 
 const BUNDLED_PACK_URL = './data/mozambique-en1-maxixe.json';
@@ -24,14 +27,14 @@ const BLUEPRINT_URL = './data/mozambique-speed-blueprint-v3.json';
 const $ = id => document.getElementById(id);
 
 function formatBytes(bytes) {
-  if (bytes == null || !Number.isFinite(bytes)) return 'unknown';
+  if (bytes == null || !Number.isFinite(bytes)) return 'desconhecido';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatTime(ts) {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(ts).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function formatDurationMin(totalMin) {
@@ -41,9 +44,11 @@ function formatDurationMin(totalMin) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+const PLACE_TYPES_PT = { city: 'Cidade', town: 'Vila', village: 'Aldeia' };
+
 function cardinalFromBearing(deg) {
   if (deg == null || !Number.isFinite(deg)) return '';
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   return dirs[Math.round(deg / 45) % 8];
 }
 
@@ -114,7 +119,7 @@ class RoadCompanionApp {
         };
       }
     } catch (err) {
-      this.showBanner('Storage Warning', `IndexedDB unavailable (${err.message}). Running in memory only.`);
+      this.showBanner('Aviso de armazenamento', `IndexedDB indisponível (${err.message}). Os dados ficam só em memória.`);
     }
 
     this.applySettingsToSystems();
@@ -124,7 +129,7 @@ class RoadCompanionApp {
     await Promise.all([this.ensureBaselinePack(), this.loadBlueprint()]);
     await this.traffic.init();
     if (this.traffic.isConfigured() && navigator.onLine) {
-      this.traffic.refresh(true, { pack: this.activePack, destination: this.engine.destination });
+      this.traffic.refresh(true, { pack: this.engine.pack, destination: this.engine.destination });
       this.lastTrafficRefreshAt = Date.now();
     }
 
@@ -238,11 +243,11 @@ class RoadCompanionApp {
     $('requestPersistBtn').addEventListener('click', async () => {
       const res = await this.storage.requestPersistentStorage();
       if (!res.supported) {
-        this.showBanner('Persistent Storage', 'This browser does not support navigator.storage.persist().');
+        this.showBanner('Armazenamento persistente', 'Este navegador não permite armazenamento persistente.');
       } else if (res.granted) {
-        this.showBanner('Persistent Storage Enabled', 'Browser granted persistent storage for offline corridor packs.');
+        this.showBanner('Armazenamento persistente activo', 'O navegador vai conservar os dados offline.');
       } else {
-        this.showBanner('Persistent Storage', 'Browser kept best-effort storage. Install the PWA to Home Screen on Android Chrome to improve persistence.');
+        this.showBanner('Armazenamento persistente', 'O navegador não garantiu a conservação dos dados. Instale a aplicação no ecrã principal para melhorar.');
       }
       await this.verifyOfflineReadiness();
     });
@@ -271,7 +276,7 @@ class RoadCompanionApp {
       this.settings.vehicleCategory = resolveVehicleCategory(e.target.value).id;
       this.applySettingsToSystems();
       this.saveSettings();
-      this.renderBlueprintHudRef();
+      this.renderSpeedLimitCard();
     });
 
     $('voiceSelect').addEventListener('change', e => {
@@ -321,7 +326,7 @@ class RoadCompanionApp {
         this.applySettingsToSystems();
         this.saveSettings();
         if (key === 'noviceDriver' || key === 'allowUnvalidatedNumericVoice') {
-          this.renderBlueprintHudRef();
+          this.renderSpeedLimitCard();
         }
       });
     }
@@ -433,7 +438,7 @@ class RoadCompanionApp {
       this.traffic.refresh(navigator.onLine, {
         position: this.lastSnapshot?.position || null,
         routeMatch: this.lastSnapshot?.routeMatch || null,
-        pack: this.activePack,
+        pack: this.engine.pack,
         destination: this.engine.destination,
       });
     });
@@ -453,7 +458,7 @@ class RoadCompanionApp {
     // Simulator extra acceptance test buttons
     $('simLiveTrafficBtn').addEventListener('click', async () => {
       // Inject located EN1 incidents: 2 ahead along the route + 1 passed behind (which must be filtered out!)
-      const pack = this.activePack;
+      const pack = this.engine.pack;
       let refKm = this.lastSnapshot?.routeMatch?.onRoute ? this.lastSnapshot.routeMatch.routeKm : 350;
       const pointAtKm = km => {
         if (!pack?.routePoints?.length) return [-24.47, 35.02];
@@ -464,7 +469,7 @@ class RoadCompanionApp {
       if (!this.lastSnapshot) {
         const [lat, lon] = pointAtKm(refKm);
         await this.handlePositionFix({
-          lat, lon, accuracy: 9, speedMps: 80 / 3.6, headingDeg: 40, timestamp: Date.now(), simulated: true, note: 'EN1 Traffic Check Position',
+          lat, lon, accuracy: 9, speedMps: 80 / 3.6, headingDeg: 40, timestamp: Date.now(), simulated: true, note: 'Posição de teste na EN1',
         });
         refKm = this.lastSnapshot?.routeMatch?.routeKm ?? refKm;
       }
@@ -477,7 +482,7 @@ class RoadCompanionApp {
           incidents: [
             {
               id: `sim-behind-${Date.now()}`,
-              title: 'Passed incident behind vehicle (should be hidden)',
+              title: 'Incidente já ultrapassado (não deve aparecer)',
               road: 'EN1',
               severity: 'minor',
               lat: behindLat,
@@ -486,7 +491,7 @@ class RoadCompanionApp {
             },
             {
               id: `sim-ahead-1-${Date.now()}`,
-              title: 'Roadworks single-lane bridge control',
+              title: 'Obras na ponte, circulação alternada',
               road: 'EN1',
               severity: 'major',
               delayMinutes: 11,
@@ -496,7 +501,7 @@ class RoadCompanionApp {
             },
             {
               id: `sim-ahead-2-${Date.now()}`,
-              title: 'Broken down truck partially blocking northbound lane',
+              title: 'Camião avariado a ocupar parte da faixa',
               road: 'EN1',
               severity: 'moderate',
               delayMinutes: 5,
@@ -506,7 +511,7 @@ class RoadCompanionApp {
             },
           ],
           flow: {
-            provider: 'Simulated Live Flow',
+            provider: 'Fluxo simulado',
             currentSpeedKmh: 34,
             freeFlowSpeedKmh: 80,
             confidence: 0.85,
@@ -515,7 +520,7 @@ class RoadCompanionApp {
             probeAheadKm: 3.0,
           },
         },
-        'Simulated Located Traffic (EN1)',
+        'Trânsito simulado (EN1)',
       );
       $('simDialog').close();
     });
@@ -527,14 +532,14 @@ class RoadCompanionApp {
           incidents: [
             {
               id: 'sim-stale-1',
-              title: 'Slow traffic reported near Xai-Xai bridge',
+              title: 'Trânsito lento junto à ponte de Xai-Xai',
               road: 'EN1',
               severity: 'minor',
               reportedAt: new Date(twentyFiveMinAgo).toISOString(),
             },
           ],
         },
-        'Simulated Traffic Feed',
+        'Trânsito simulado',
         twentyFiveMinAgo,
       );
       $('simDialog').close();
@@ -546,8 +551,8 @@ class RoadCompanionApp {
         await this.storage.saveCorridorPack(huge, 0.05);
       } catch (err) {
         this.showBanner(
-          'Storage Limit Handled Safely',
-          `${err.message} Active GPS tracking and cached packs were NOT disrupted.`,
+          'Limite de armazenamento tratado',
+          `${err.message} O GPS e os dados guardados não foram afectados.`,
         );
         $('simDialog').close();
       }
@@ -557,10 +562,10 @@ class RoadCompanionApp {
     $('exportJsonBtn').addEventListener('click', () => this.exportHistory('json'));
     $('exportGpxBtn').addEventListener('click', () => this.exportHistory('gpx'));
     $('deleteHistoryBtn').addEventListener('click', async () => {
-      if (!confirm('Permanently delete all locally stored GPS coordinates and trip logs?')) return;
+      if (!confirm('Eliminar definitivamente todas as posições GPS e viagens guardadas neste dispositivo?')) return;
       await this.storage.clearGpsHistory();
       await this.refreshHistoryStats();
-      this.showBanner('GPS History Deleted', 'All local GPS coordinates and trip records were removed from this device.');
+      this.showBanner('Histórico eliminado', 'As posições GPS e as viagens foram removidas deste dispositivo.');
     });
   }
 
@@ -569,7 +574,7 @@ class RoadCompanionApp {
     $('trafficApiKeyWrap').hidden = p !== 'tomtom' && p !== 'here';
     $('trafficUrlWrap').hidden = p !== 'custom';
     $('enrichTomTomSpeedBtn').hidden = p !== 'tomtom';
-    $('trafficQuickActionBtn').textContent = this.traffic.isConfigured() ? 'Refresh' : 'Setup';
+    $('trafficQuickActionBtn').textContent = this.traffic.isConfigured() ? 'Actualizar' : 'Configurar';
   }
 
   applyTheme() {
@@ -658,107 +663,37 @@ class RoadCompanionApp {
     } catch {
       // Non-fatal when offline before cache warm
     }
-    this.renderBlueprintHudRef();
+    this.renderSpeedLimitCard();
     this.renderBlueprintViewer();
   }
 
-  renderBlueprintHudRef(bpCtx = null, snap = this.lastSnapshot) {
-    const el = $('blueprintRefLine');
-    if (!el) return;
-    const cat = bpCtx?.vehicleCategory || resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
-    const novice = bpCtx != null ? Boolean(bpCtx.noviceDriver) : Boolean(this.settings.noviceDriver);
-    const inside = bpCtx?.legalInsideKmh ?? cat.insideKmh;
-    const outside = bpCtx?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
-    const seg = bpCtx?.matchedCorridorSegment || snap?.blueprintContext?.matchedCorridorSegment || null;
-    const approx = bpCtx?.approxLocationSpeedKmh ?? (
-      snap?.mappedLimitKmh != null
-        ? Math.min(snap.mappedLimitKmh, outside)
-        : seg?.osm_maxspeed_kmh != null
-          ? Math.min(seg.osm_maxspeed_kmh, outside)
-          : snap?.currentSettlement
-            ? inside
-            : outside
-    );
-    const voiceMode = (bpCtx?.allowUnvalidatedNumericVoice ?? this.settings.allowUnvalidatedNumericVoice)
-      ? `Vel. aprox. local: ~${approx} km/h`
-      : 'V3.0: voz não numérica';
-
-    let text = `${voiceMode} · Art. 33: ${inside} dentro / ${outside} fora${novice ? ' (<1 ano máx. 90)' : ''}`;
-    if (seg) {
-      const osmVal = seg.osm_maxspeed_kmh != null ? `${seg.osm_maxspeed_kmh} km/h OSM` : 'sem valor OSM';
-      text += ` · ${seg.road_id} way ${seg.osm_way_id} (${seg.direction}, ${osmVal}${seg.nearby_zone ? `, ${seg.nearby_zone}` : ''})`;
-    }
-    el.textContent = text;
-    el.hidden = false;
-    this.renderSpeedLimitCard(snap, bpCtx);
-  }
-
-  renderSpeedLimitCard(snap = null, bpCtxOverride = null) {
-    const sign = $('speedLimitSign');
-    if (!sign) return;
-    const cat = bpCtxOverride?.vehicleCategory || resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
-    const novice = bpCtxOverride != null ? Boolean(bpCtxOverride.noviceDriver) : Boolean(this.settings.noviceDriver);
-    const legalInside = bpCtxOverride?.legalInsideKmh ?? cat.insideKmh;
-    const legalOutside = bpCtxOverride?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
-    const bpCtx = bpCtxOverride || snap?.blueprintContext || null;
-    const mappedLimitKmh = snap?.mappedLimitKmh ?? null;
-    const limitStatus = snap?.limitStatus ?? 'unknown';
+  /**
+   * Speed limit card. Always shows a number: mapped value, town limit or the N1 limit
+   * (see RoadEngine.resolveLocationLimit). Without a snapshot it shows the N1 limit.
+   */
+  renderSpeedLimitCard(snap = this.lastSnapshot) {
+    const { kmh, basis } = this.engine.resolveLocationLimit(snap?.limitInput);
     const speeding = Boolean(snap?.speeding);
-    const matchedLimitSource = snap?.matchedLimitSource ?? null;
+    const poorGps = snap?.gpsQuality === 'poor';
+    const verified = snap?.limitStatus === 'verified';
+    const town = snap?.currentSettlement?.name;
 
-    if (mappedLimitKmh != null) {
-      const isVerified = limitStatus === 'verified';
-      const displayKmh = Math.min(mappedLimitKmh, legalOutside);
-      sign.dataset.state = speeding ? 'speeding' : 'mapped';
-      $('speedLimitValue').textContent = String(displayKmh);
-      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : (isVerified ? 'VERIFIED' : 'OSM APROX.');
-      const srcLabel = matchedLimitSource === 'TomTom Snap to Roads' ? 'TomTom' : 'OSM';
-      $('limitCaption').textContent = isVerified
-        ? `${srcLabel} verified · Signs take precedence`
-        : `${srcLabel} aprox. por validar · Signs take precedence`;
-      return;
-    }
+    $('speedLimitSign').dataset.state = speeding ? 'speeding' : poorGps ? 'approx' : 'mapped';
+    $('speedLimitValue').textContent = String(kmh);
+    $('speedLimitTag').textContent = speeding ? 'ABRANDE' : poorGps ? 'GPS FRACO' : 'KM/H';
 
-    if (this.settings.allowUnvalidatedNumericVoice) {
-      const inTown = Boolean(snap?.currentSettlement);
-      const v3OsmKmh = bpCtx?.matchedCorridorSegment?.osm_maxspeed_kmh ?? null;
-      const approxKmh =
-        v3OsmKmh != null
-          ? Math.min(v3OsmKmh, legalOutside)
-          : inTown
-            ? legalInside
-            : legalOutside;
-      const isPoorGps = limitStatus === 'uncertain-gps';
-      sign.dataset.state = speeding ? 'speeding' : 'approx';
-      $('speedLimitValue').textContent = String(approxKmh);
-      $('speedLimitTag').textContent = speeding
-        ? 'SLOW DOWN'
-        : isPoorGps
-          ? 'GPS FRACO'
-          : v3OsmKmh != null
-            ? 'OSM APROX.'
-            : 'APROX.';
-      $('limitCaption').textContent = isPoorGps
-        ? 'GPS accuracy low · Art. 33 approx. only — follow signs'
-        : v3OsmKmh != null
-          ? 'V3.0 OSM approx. · Signs take precedence'
-          : inTown
-            ? `Aprox. em ${snap.currentSettlement.name} (Art. 33) · Signs take precedence`
-            : snap
-              ? 'Aprox. fora localidade (Art. 33) · Signs take precedence'
-              : 'Ref. aprox. Art. 33 · Signs take precedence';
-      return;
-    }
-
-    sign.dataset.state = 'unknown';
-    $('speedLimitValue').textContent = '?';
-    $('speedLimitTag').textContent = 'UNKNOWN';
-    $('limitCaption').textContent =
-      limitStatus === 'uncertain-gps'
-        ? 'GPS accuracy too low — follow road signs'
-        : limitStatus === 'no-data'
-          ? 'No offline speed data — follow road signs'
-          : 'Limit not mapped here — follow road signs';
+    const caption = poorGps
+      ? 'Último limite conhecido'
+      : basis === 'osm-mapped'
+        ? (verified ? 'Limite verificado' : 'Limite indicado no mapa')
+        : basis === 'town-art33'
+          ? `Dentro da localidade${town ? `: ${town}` : ''}`
+          : kmh < N1_LIMIT_KMH
+            ? 'Máximo da sua categoria'
+            : snap && !snap.routeMatch?.onRoute
+              ? 'Fora da rota: limite de referência'
+              : 'Limite da estrada N1';
+    $('limitCaption').textContent = `${caption} · os sinais têm prioridade`;
   }
 
   renderBlueprintViewer() {
@@ -769,7 +704,7 @@ class RoadCompanionApp {
     if (!thead || !tbody || !summaryEl || !histEl) return;
 
     if (!this.blueprint?.corridor_n1_n5?.length) {
-      summaryEl.textContent = 'Mozambique V3.0 georeferenced speed inventory not loaded yet.';
+      summaryEl.textContent = 'O inventário de limites V3.0 ainda não foi carregado.';
       tbody.innerHTML = '';
       histEl.hidden = true;
       return;
@@ -779,7 +714,7 @@ class RoadCompanionApp {
     summaryEl.textContent =
       `${this.blueprint.title} · V${this.blueprint.version} (${this.blueprint.date}) · ` +
       `Nacional: ${s.nationalExtract.total} segmentos (${s.nationalExtract.numeric} numéricos / ${s.nationalExtract.nonNumeric} sem valor) · ` +
-      `Corredor N1/N5 (${s.priorityCorridorN1N5.approxKm} km): ${s.priorityCorridorN1N5.total} ways (${s.priorityCorridorN1N5.numeric} com valor OSM, 0 validados em campo; voice_alert_numeric_enabled = false).`;
+      `Corredor N1/N5 (${s.priorityCorridorN1N5.approxKm} km): ${s.priorityCorridorN1N5.total} troços (${s.priorityCorridorN1N5.numeric} com valor OSM, ${s.officialValidatedCount} validados no terreno).`;
 
     const view = $('blueprintViewSelect')?.value || 'corridor';
     const setHeaders = cols => {
@@ -822,7 +757,7 @@ class RoadCompanionApp {
         ]);
       }
     } else if (view === 'national') {
-      setHeaders(['Ref OSM', 'Total ways', 'Numéricos', 'Sem valor', 'Valores OSM (km/h)']);
+      setHeaders(['Ref OSM', 'Total de troços', 'Numéricos', 'Sem valor', 'Valores OSM (km/h)']);
       for (const r of this.blueprint.national_coverage || []) {
         addRow([
           r.ref,
@@ -896,7 +831,7 @@ class RoadCompanionApp {
         }
       } catch (err) {
         if (!chosen) {
-          this.showBanner('Offline Data Missing', `Could not load baseline EN1 corridor pack (${err.message}).`);
+          this.showBanner('Faltam dados offline', `Não foi possível carregar o corredor EN1 (${err.message}).`);
         }
       }
     }
@@ -906,10 +841,11 @@ class RoadCompanionApp {
     }
   }
 
-  setActivePack(pack) {
+  setActivePack(rawPack) {
+    const pack = localizePack(rawPack);
     this.activePack = pack;
     this.engine.setPack(pack);
-    $('corridorSubtitle').textContent = pack ? `${pack.name} · v${pack.version}` : 'No offline pack loaded';
+    $('corridorSubtitle').textContent = pack ? `${pack.name} · v${pack.version}` : 'Sem dados offline';
     if (pack?.destination?.name) {
       $('destName').textContent = pack.destination.name;
     }
@@ -933,7 +869,7 @@ class RoadCompanionApp {
     const swActive = Boolean(navigator.serviceWorker?.controller || this.swRegistration?.active);
 
     let shellReady = false;
-    let shellSummary = 'Service worker not yet active (reload once after install)';
+    let shellSummary = 'service worker ainda inactivo (recarregue uma vez)';
 
     const worker = navigator.serviceWorker?.controller || this.swRegistration?.active;
     if (worker) {
@@ -949,10 +885,10 @@ class RoadCompanionApp {
         });
         shellReady = Boolean(reply?.ready);
         shellSummary = reply?.ready
-          ? `Cached ${reply.cachedCount}/${reply.totalExpected} assets (${reply.cacheVersion})`
-          : `Missing ${reply?.missing?.length ?? '?'} cached assets`;
+          ? `${reply.cachedCount}/${reply.totalExpected} ficheiros guardados (${reply.cacheVersion})`
+          : `faltam ${reply?.missing?.length ?? '?'} ficheiros`;
       } catch {
-        shellSummary = 'Cache check timed out — reload once online';
+        shellSummary = 'sem resposta; recarregue com Internet';
       }
     }
 
@@ -968,26 +904,26 @@ class RoadCompanionApp {
     const dbReady = Boolean(this.activePack && storageStatus.packsCount > 0);
     const voiceDiag = this.speech.getDiagnostics();
 
-    $('chkSw').textContent = `${swActive ? '✓' : '…'} Service Worker: ${swSupported ? (swActive ? 'Active' : 'Registering (reload once)') : 'Unsupported'}`;
-    $('chkShell').textContent = `${shellReady ? '✓' : '…'} App Shell Cache: ${shellSummary}`;
-    $('chkDb').textContent = `${dbReady ? '✓' : '✗'} Offline Corridor Pack: ${dbReady ? `${this.activePack.name} (${formatBytes(storageStatus.packsBytes)})` : 'None saved'}`;
-    $('chkPersist').textContent = `${storageStatus.persisted ? '✓' : '○'} Persistent Storage: ${storageStatus.persisted === true ? 'Granted' : storageStatus.persistSupported ? 'Not granted (best effort)' : 'Not supported'}`;
-    $('chkVoice').textContent = `${voiceDiag.localVoiceCount > 0 ? '✓' : '○'} Local Offline Voices: ${voiceDiag.localVoiceCount} local / ${voiceDiag.totalVoices} total`;
+    $('chkSw').textContent = `${swActive ? '✓' : '…'} Service Worker: ${swSupported ? (swActive ? 'activo' : 'a registar (recarregue uma vez)') : 'não suportado'}`;
+    $('chkShell').textContent = `${shellReady ? '✓' : '…'} Aplicação guardada: ${shellSummary}`;
+    $('chkDb').textContent = `${dbReady ? '✓' : '✗'} Corredor offline: ${dbReady ? `${this.activePack.name} (${formatBytes(storageStatus.packsBytes)})` : 'nenhum'}`;
+    $('chkPersist').textContent = `${storageStatus.persisted ? '✓' : '○'} Armazenamento persistente: ${storageStatus.persisted === true ? 'concedido' : storageStatus.persistSupported ? 'não concedido' : 'não suportado'}`;
+    $('chkVoice').textContent = `${voiceDiag.localVoiceCount > 0 ? '✓' : '○'} Vozes offline: ${voiceDiag.localVoiceCount} locais / ${voiceDiag.totalVoices} no total`;
 
     const usageStr = storageStatus.usageBytes != null
-      ? `Used ${formatBytes(storageStatus.usageBytes)} of ${formatBytes(storageStatus.quotaBytes)} browser quota · Corridor packs: ${formatBytes(storageStatus.packsBytes)} (cap ${this.settings.storageLimitMb} MB)`
-      : `Corridor packs: ${formatBytes(storageStatus.packsBytes)} (cap ${this.settings.storageLimitMb} MB)`;
+      ? `Usados ${formatBytes(storageStatus.usageBytes)} de ${formatBytes(storageStatus.quotaBytes)} · Corredores: ${formatBytes(storageStatus.packsBytes)} (limite ${this.settings.storageLimitMb} MB)`
+      : `Corredores: ${formatBytes(storageStatus.packsBytes)} (limite ${this.settings.storageLimitMb} MB)`;
     $('storageQuotaText').textContent = usageStr;
 
     const pill = $('offlineReadyPill');
     if (shellReady && dbReady) {
-      pill.textContent = 'Offline Ready';
+      pill.textContent = 'Pronto offline';
       pill.dataset.state = 'ok';
     } else if (dbReady) {
-      pill.textContent = 'Data Cached';
+      pill.textContent = 'Dados guardados';
       pill.dataset.state = 'warn';
     } else {
-      pill.textContent = 'Setup Needed';
+      pill.textContent = 'Falta configurar';
       pill.dataset.state = 'warn';
     }
   }
@@ -1001,7 +937,7 @@ class RoadCompanionApp {
 
   updateMuteButton() {
     const btn = $('muteBtn');
-    btn.textContent = this.settings.muted ? 'Voice Muted' : 'Voice On';
+    btn.textContent = this.settings.muted ? 'Voz desligada' : 'Voz ligada';
     btn.setAttribute('aria-pressed', String(this.settings.muted));
   }
 
@@ -1012,7 +948,7 @@ class RoadCompanionApp {
   async acquireWakeLock(userInitiated = false) {
     if (!('wakeLock' in navigator)) {
       if (userInitiated) {
-        this.showBanner('Wake Lock Unavailable', 'Screen Wake Lock is not supported in this browser. Keep the screen awake manually while driving.');
+        this.showBanner('Ecrã sempre ligado indisponível', 'Este navegador não permite manter o ecrã ligado. Ajuste as definições do telemóvel.');
       }
       this.updateWakeLockUI();
       return;
@@ -1028,7 +964,7 @@ class RoadCompanionApp {
       this.wakeLockSentinel = null;
       this.updateWakeLockUI();
       if (userInitiated) {
-        this.showBanner('Wake Lock Denied', `Could not lock screen awake (${err.message}).`);
+        this.showBanner('Ecrã sempre ligado recusado', `Não foi possível manter o ecrã ligado (${err.message}).`);
       }
     }
   }
@@ -1048,19 +984,19 @@ class RoadCompanionApp {
   updateWakeLockUI() {
     const btn = $('wakeLockBtn');
     const active = Boolean(this.wakeLockSentinel);
-    btn.textContent = active ? 'Wake Lock: On' : 'Wake Lock: Off';
+    btn.textContent = active ? 'Ecrã fixo: sim' : 'Ecrã fixo: não';
     btn.setAttribute('aria-pressed', String(active));
   }
 
   startLiveTrip() {
     if (!('geolocation' in navigator)) {
-      this.showBanner('GPS Unavailable', 'This browser does not support Geolocation.');
-      this.speech.enqueue({ text: 'GPS is unavailable in this browser.', priority: 1, dedupKey: 'no-gps' });
+      this.showBanner('GPS indisponível', 'Este navegador não suporta geolocalização.');
+      this.speech.enqueue({ text: isPortugueseLang(this.settings.language) ? 'GPS indisponível neste navegador.' : 'GPS is unavailable in this browser.', priority: 1, dedupKey: 'no-gps' });
       return;
     }
 
     if (window.isSecureContext === false) {
-      this.showBanner('HTTPS Required', 'Browser GPS requires an HTTPS connection (or localhost).');
+      this.showBanner('HTTPS necessário', 'O GPS do navegador exige uma ligação HTTPS (ou localhost).');
       return;
     }
 
@@ -1071,15 +1007,15 @@ class RoadCompanionApp {
       id: `trip-${Date.now()}`,
       startedAt: Date.now(),
       endedAt: null,
-      destinationName: this.engine.destination?.name || 'Maxixe, Inhambane Province',
+      destinationName: this.engine.destination?.name || 'Maxixe, Inhambane',
       fixCount: 0,
       maxSpeedKmh: 0,
     };
 
     const btn = $('startStopBtn');
     btn.dataset.running = 'true';
-    $('startStopLabel').textContent = 'Stop Trip';
-    $('tripStatusText').textContent = 'Requesting location permission…';
+    $('startStopLabel').textContent = 'Terminar viagem';
+    $('tripStatusText').textContent = 'A pedir acesso à localização…';
 
     if (this.settings.wakeLockEnabled) {
       this.acquireWakeLock(false);
@@ -1109,8 +1045,8 @@ class RoadCompanionApp {
     const isPt = isPortugueseLang(this.settings.language);
     this.speech.enqueue({
       text: isPt
-        ? `Viagem iniciada para ${this.currentTrip.destinationName}. Os sinais de trânsito têm sempre prioridade.`
-        : `Trip started to ${this.currentTrip.destinationName}. Road signs always take precedence.`,
+        ? `Viagem iniciada. Os sinais de trânsito têm sempre prioridade.`
+        : `Trip started. Road signs always take precedence.`,
       priority: 2,
       dedupKey: `trip-start-${this.currentTrip.id}`,
       force: true,
@@ -1132,9 +1068,9 @@ class RoadCompanionApp {
 
     const btn = $('startStopBtn');
     btn.dataset.running = 'false';
-    $('startStopLabel').textContent = 'Start Trip';
-    $('tripStatusText').textContent = 'Trip stopped';
-    $('gpsAccPill').textContent = 'GPS off';
+    $('startStopLabel').textContent = 'Iniciar viagem';
+    $('tripStatusText').textContent = 'Viagem terminada';
+    $('gpsAccPill').textContent = 'GPS desligado';
     $('gpsAccPill').dataset.state = 'idle';
     const isPt = isPortugueseLang(this.settings.language);
     this.speech.enqueue({
@@ -1146,24 +1082,24 @@ class RoadCompanionApp {
   }
 
   handleGeolocationError(err) {
-    let title = 'GPS Error';
-    let msg = err.message || 'Unable to acquire location.';
+    let title = 'Erro de GPS';
+    let msg = err.message || 'Não foi possível obter a localização.';
 
     if (err.code === 1) {
       // PERMISSION_DENIED
-      title = 'Location Permission Denied';
-      msg = 'Location access was blocked. Allow location permission for this site in your browser address bar or Android Site Settings, then tap Start Trip again. You can still test offline playback via Simulate.';
+      title = 'Acesso à localização recusado';
+      msg = 'Autorize a localização para este site nas definições do navegador e toque de novo em Iniciar viagem. Pode sempre testar em Simular.';
       this.stopLiveTrip();
     } else if (err.code === 2) {
-      title = 'GPS Signal Unavailable';
-      msg = 'Waiting for satellite lock. Ensure device Location / GPS is enabled with clear sky view.';
+      title = 'Sem sinal de GPS';
+      msg = 'À espera de satélites. Confirme que a localização do telemóvel está ligada e que há céu aberto.';
     } else if (err.code === 3) {
-      title = 'GPS Timeout';
-      msg = 'Still searching for GPS fix. Tracking remains active and will update automatically when signal improves.';
+      title = 'GPS sem resposta';
+      msg = 'Ainda à procura de posição. A viagem continua activa e actualiza quando o sinal melhorar.';
     }
 
     $('tripStatusText').textContent = title;
-    $('gpsAccPill').textContent = err.code === 1 ? 'GPS Denied' : 'No Fix';
+    $('gpsAccPill').textContent = err.code === 1 ? 'GPS recusado' : 'Sem posição';
     $('gpsAccPill').dataset.state = 'warn';
     this.showBanner(title, msg);
   }
@@ -1177,7 +1113,7 @@ class RoadCompanionApp {
     this.traffic.updateContext({
       position: snap.position,
       routeMatch: snap.routeMatch,
-      pack: this.activePack,
+      pack: this.engine.pack,
       destination: this.engine.destination,
     });
     this.renderTraffic(this.traffic.getState());
@@ -1198,6 +1134,7 @@ class RoadCompanionApp {
 
     // Record live (non-simulated) fixes locally to IndexedDB without blocking UI
     if (!fix.simulated && this.currentTrip) {
+      this.currentTrip.destinationName = this.engine.destination?.name || this.currentTrip.destinationName;
       this.currentTrip.fixCount++;
       if (snap.position.speedKmh != null && snap.position.speedKmh > this.currentTrip.maxSpeedKmh) {
         this.currentTrip.maxSpeedKmh = snap.position.speedKmh;
@@ -1216,7 +1153,7 @@ class RoadCompanionApp {
         })
         .catch(err => {
           if (isQuotaError(err)) {
-            this.showBanner('Device Storage Full', 'GPS history could not be saved (storage quota reached). Export or delete old logs while parked; live tracking continues.');
+            this.showBanner('Armazenamento cheio', 'Não foi possível guardar o histórico GPS. Exporte ou elimine registos antigos quando estiver parado; a viagem continua.');
           }
         });
     }
@@ -1237,10 +1174,6 @@ class RoadCompanionApp {
     const {
       position,
       gpsQuality,
-      mappedLimitKmh,
-      matchedLimitSource,
-      limitStatus,
-      speeding,
       matchedRoadName,
       upcomingSpeedChange,
       upcomingSettlement,
@@ -1250,112 +1183,82 @@ class RoadCompanionApp {
     // Speed
     $('speedValue').textContent = position.speedKmh != null ? String(position.speedKmh) : '--';
     $('tripStatusText').textContent = rawFix.simulated
-      ? (rawFix.note || 'Simulated GPS active')
-      : 'Live GPS tracking';
+      ? (rawFix.note || 'GPS simulado')
+      : 'GPS em directo';
     $('speedSourceText').textContent =
       position.speedSource === 'gps'
-        ? 'GPS speed'
+        ? 'velocidade GPS'
         : position.speedSource === 'derived'
-          ? 'Derived from GPS fixes'
-          : 'Speed unavailable';
+          ? 'calculada pelas posições'
+          : 'velocidade indisponível';
 
     // GPS Accuracy pill
     const accPill = $('gpsAccPill');
     const accText = position.accuracy != null ? `±${Math.round(position.accuracy)}m` : '±?m';
-    accPill.textContent = gpsQuality === 'poor' ? `Poor GPS ${accText}` : `GPS ${accText}`;
+    accPill.textContent = gpsQuality === 'poor' ? `GPS fraco ${accText}` : `GPS ${accText}`;
     accPill.dataset.state = gpsQuality === 'poor' ? 'poor' : 'good';
 
     // Coordinates & road
     const dir = cardinalFromBearing(position.headingDeg);
     $('coordsText').textContent = `${position.lat.toFixed(5)}, ${position.lon.toFixed(5)}${dir ? ` · ${dir}` : ''}`;
     $('roadNameText').textContent = matchedRoadName
-      ? `Road: ${matchedRoadName}`
+      ? `Estrada: ${matchedRoadName}`
       : snap.routeMatch?.onRoute
-        ? `On EN1 corridor (km ${snap.routeMatch.routeKm.toFixed(1)})`
-        : 'Road: Off cached corridor';
+        ? `Na rota (km ${snap.routeMatch.routeKm.toFixed(1).replace('.', ',')})`
+        : 'Fora da rota guardada';
 
-    // Speed Limit card & Art. 33 blueprint reference (always updates with mapped OSM or approximate location speed)
-    this.renderBlueprintHudRef(snap.blueprintContext, snap);
+    this.renderSpeedLimitCard(snap);
 
     // Early Warning Lookahead Strip (calm advance notice with estimated minutes before speed drops, towns, cautions, or beach turnoffs)
     const earlyStrip = $('earlyWarningStrip');
     const nextBeach = snap.nextBeachEntrance;
-    const isPt = isPortugueseLang(this.settings.language);
+    const eta = km => formatEtaSpeech(km, position.speedKmh, true);
+    let early = null;
     if (upcomingSpeedChange) {
-      const distStr =
-        upcomingSpeedChange.distanceAheadMeters < 1000
-          ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} m`
-          : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} km`;
-      const etaStr = formatEtaSpeech(upcomingSpeedChange.distanceAheadKm, position.speedKmh, isPt);
-      const upcomingVerified = Boolean(
-        upcomingSpeedChange.segment?.voice_alert_numeric_enabled === true ||
-        upcomingSpeedChange.segment?.status === 'verified' ||
-        upcomingSpeedChange.segment?.verified_at,
-      );
-      if (upcomingVerified || this.settings.allowUnvalidatedNumericVoice) {
-        $('earlyWarningBadge').textContent = upcomingSpeedChange.isDrop
-          ? `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`
-          : `AHEAD ${upcomingSpeedChange.maxSpeedKmh}`;
-        $('earlyWarningText').textContent =
-          `${upcomingVerified ? 'Verified' : 'OSM unvalidated'} limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} (${etaStr}) — watch road signs.`;
-      } else {
-        $('earlyWarningBadge').textContent = 'SINALIZAÇÃO';
-        $('earlyWarningText').textContent =
-          `Possível redução de velocidade à frente em ${distStr} (${etaStr}) — Atenção, respeite a sinalização.`;
-      }
-      earlyStrip.hidden = false;
+      const where = `${formatDistancePt(upcomingSpeedChange.distanceAheadMeters, upcomingSpeedChange.distanceAheadKm)} (${eta(upcomingSpeedChange.distanceAheadKm)})`;
+      early = [
+        `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`,
+        `O limite baixa para ${upcomingSpeedChange.maxSpeedKmh} km/h a ${where}. Atenção aos sinais.`,
+      ];
     } else if (upcomingCaution) {
-      const distStr =
-        upcomingCaution.distanceAheadMeters < 1000
-          ? `${Math.round(upcomingCaution.distanceAheadMeters / 50) * 50} m`
-          : `${upcomingCaution.distanceAheadKm.toFixed(1)} km`;
-      const etaStr = formatEtaSpeech(upcomingCaution.distanceAheadKm, position.speedKmh, isPt);
-      $('earlyWarningBadge').textContent = 'CAUTION';
-      $('earlyWarningText').textContent = `${upcomingCaution.zone.label} ahead in ${distStr} (${etaStr}) — check signs and slow as needed.`;
-      earlyStrip.hidden = false;
+      const where = `${formatDistancePt(upcomingCaution.distanceAheadMeters, upcomingCaution.distanceAheadKm)} (${eta(upcomingCaution.distanceAheadKm)})`;
+      const label = CAUTION_LABELS_PT[upcomingCaution.zone.type] || upcomingCaution.zone.label;
+      early = ['ATENÇÃO', `${label} a ${where}. Abrande se necessário.`];
     } else if (upcomingSettlement) {
-      const distStr =
-        upcomingSettlement.edgeAheadMeters < 1000
-          ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} m`
-          : `${upcomingSettlement.edgeAheadKm.toFixed(1)} km`;
-      const etaStr = formatEtaSpeech(upcomingSettlement.edgeAheadKm, position.speedKmh, isPt);
-      const townApprox = snap.blueprintContext?.legalInsideKmh ?? 60;
-      $('earlyWarningBadge').textContent = `LOCALIDADE · ~${townApprox}`;
-      $('earlyWarningText').textContent = `Atenção, aproximação de localidade: ${upcomingSettlement.settlement.name} (${distStr}, ${etaStr}) · Vel. aprox. ${townApprox} km/h. Respeite a sinalização.`;
-      earlyStrip.hidden = false;
+      const where = `${formatDistancePt(upcomingSettlement.edgeAheadMeters, upcomingSettlement.edgeAheadKm)} (${eta(upcomingSettlement.edgeAheadKm)})`;
+      const townKmh = snap.blueprintContext.legalInsideKmh;
+      early = [
+        `LOCALIDADE · ${townKmh}`,
+        `${upcomingSettlement.settlement.name} a ${where}. Limite em localidade: ${townKmh} km/h.`,
+      ];
     } else if (this.settings.beachResortAlerts && nextBeach && nextBeach.distanceAheadKm <= 2.5) {
-      const distStr =
-        nextBeach.distanceAheadKm < 1
-          ? `${Math.round(nextBeach.distanceAheadMeters / 50) * 50} m`
-          : `${nextBeach.distanceAheadKm.toFixed(1)} km`;
-      const etaStr = formatEtaSpeech(nextBeach.distanceAheadKm, position.speedKmh, isPt);
-      $('earlyWarningBadge').textContent = 'BEACH TURNOFF';
-      $('earlyWarningText').textContent = `${nextBeach.name} in ${distStr} (${etaStr})${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''}.`;
-      earlyStrip.hidden = false;
-    } else {
-      earlyStrip.hidden = true;
+      const where = `${formatDistancePt(nextBeach.distanceAheadMeters, nextBeach.distanceAheadKm)} (${eta(nextBeach.distanceAheadKm)})`;
+      early = ['PRAIA', `${nextBeach.name} a ${where}${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''}.`];
     }
+    if (early) {
+      [$('earlyWarningBadge').textContent, $('earlyWarningText').textContent] = early;
+    }
+    earlyStrip.hidden = !early;
 
     // Settlement & Next Beach / Resort Entrance
     const settle = snap.currentSettlement || snap.nearestSettlement;
     if (settle) {
       $('settlementName').textContent = settle.name;
-      $('settlementBadge').textContent = settle.inside ? 'Inside' : `${settle.distanceKm} km`;
+      $('settlementBadge').textContent = settle.inside ? 'Dentro' : formatKmPt(settle.distanceKm);
       $('settlementBadge').dataset.tone = settle.inside ? 'ok' : 'neutral';
-      const kind = settle.placeType ? settle.placeType.charAt(0).toUpperCase() + settle.placeType.slice(1) : 'Settlement';
+      const kind = PLACE_TYPES_PT[settle.placeType] || 'Localidade';
       $('settlementDetail').textContent = settle.inside
-        ? `${kind}${settle.district ? ` · ${settle.district}` : ''} (geofence active)`
-        : `Nearest ${kind.toLowerCase()} · ${settle.distanceKm} km away`;
+        ? `${kind}${settle.district ? ` · ${settle.district}` : ''}`
+        : `${kind} mais próxima, a ${formatKmPt(settle.distanceKm)}`;
     } else {
-      $('settlementName').textContent = 'No mapped settlement nearby';
-      $('settlementBadge').textContent = 'Unmapped';
-      $('settlementDetail').textContent = 'Download a corridor pack covering your current area.';
+      $('settlementName').textContent = 'Sem localidade por perto';
+      $('settlementBadge').textContent = 'Sem dados';
+      $('settlementDetail').textContent = 'Descarregue um corredor que cubra esta zona.';
     }
 
     const beachEl = $('beachEntranceLine');
     if (nextBeach && this.settings.beachResortAlerts) {
-      const beachEta = formatEtaSpeech(nextBeach.distanceAheadKm, position.speedKmh, isPt);
-      beachEl.textContent = `Next beach/resort entrance: ${nextBeach.shortName || nextBeach.name} (${nextBeach.distanceAheadKm} km · ${beachEta} · ${nextBeach.junctionHint})`;
+      beachEl.textContent = `Próxima praia: ${nextBeach.shortName || nextBeach.name} (${formatKmPt(nextBeach.distanceAheadKm)} · ${eta(nextBeach.distanceAheadKm)}${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''})`;
       beachEl.hidden = false;
     } else {
       beachEl.hidden = true;
@@ -1367,45 +1270,51 @@ class RoadCompanionApp {
     moreList.innerHTML = '';
 
     if (nextSvc) {
-      const catLabel = POI_CATEGORY_LABELS[nextSvc.category] || 'Service';
-      const svcEta = formatEtaSpeech(nextSvc.distanceAheadKm, position.speedKmh, isPt);
-      $('serviceCatBadge').textContent = `${catLabel} · ${nextSvc.distanceAheadKm} km`;
+      const catLabel = POI_CATEGORY_LABELS_PT[nextSvc.category] || 'Serviço';
+      $('serviceCatBadge').textContent = `${catLabel} · ${formatKmPt(nextSvc.distanceAheadKm)}`;
       $('serviceCatBadge').dataset.tone = nextSvc.category === 'fuel' || nextSvc.category === 'hospital' ? 'ok' : 'neutral';
       $('serviceName').textContent = nextSvc.name;
 
-      const basisNote = nextSvc.distanceBasis === 'route' ? 'ahead along route' : 'bearing estimate ahead';
-      const hoursText = nextSvc.openingHoursVerified
-        ? `Hours: ${nextSvc.openingHours}`
-        : 'Opening hours unverified';
-      $('serviceDetail').innerHTML = `${nextSvc.distanceAheadKm} km (${svcEta}) ${basisNote} <span class="hours-pill" data-verified="${nextSvc.openingHoursVerified}">${hoursText}</span>`;
+      // Opening hours come from OpenStreetMap (editable by anyone): only ever insert them as text
+      const hours = document.createElement('span');
+      hours.className = 'hours-pill';
+      hours.dataset.verified = String(Boolean(nextSvc.openingHoursVerified));
+      hours.textContent = nextSvc.openingHoursVerified
+        ? `Horário: ${nextSvc.openingHours}`
+        : 'Horário por confirmar';
+      const basisNote = nextSvc.distanceBasis === 'route' ? 'à frente na rota' : 'à frente (estimativa)';
+      $('serviceDetail').replaceChildren(
+        `${formatKmPt(nextSvc.distanceAheadKm)} (${eta(nextSvc.distanceAheadKm)}) ${basisNote} `,
+        hours,
+      );
 
       for (const extra of snap.nextServices.slice(1, 3)) {
         const li = document.createElement('li');
         li.className = 'mini-service-item';
         const left = document.createElement('span');
-        left.textContent = `${POI_CATEGORY_LABELS[extra.category] || extra.category}: ${extra.name}`;
+        left.textContent = `${POI_CATEGORY_LABELS_PT[extra.category] || extra.category}: ${extra.name}`;
         const right = document.createElement('span');
-        right.textContent = `${extra.distanceAheadKm} km · ${extra.openingHoursVerified ? extra.openingHours : 'Hours unverified'}`;
+        right.textContent = `${formatKmPt(extra.distanceAheadKm)} · ${extra.openingHoursVerified ? extra.openingHours : 'horário por confirmar'}`;
         li.append(left, right);
         moreList.appendChild(li);
       }
     } else {
-      $('serviceCatBadge').textContent = 'Unavailable';
+      $('serviceCatBadge').textContent = 'Indisponível';
       $('serviceCatBadge').dataset.tone = 'warn';
-      $('serviceName').textContent = 'No mapped services ahead';
-      $('serviceDetail').textContent = snap.servicesDisclosure || 'No offline service data available ahead.';
+      $('serviceName').textContent = 'Sem serviços à frente';
+      $('serviceDetail').textContent = snap.servicesDisclosure || 'Sem dados de serviços à frente.';
     }
 
     // Destination & ETA (explicitly labeled as estimate)
     const dest = snap.destinationEstimate;
     if (dest?.available) {
       $('destName').textContent = dest.destinationName;
-      const etaTime = new Date(dest.etaIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      $('etaBasisBadge').textContent = dest.reliableRoute ? 'Route Estimate' : 'Straight-Line Est.';
+      const etaTime = new Date(dest.etaIso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+      $('etaBasisBadge').textContent = dest.reliableRoute ? 'Pela rota' : 'Linha recta';
       $('etaBasisBadge').dataset.tone = dest.reliableRoute ? 'ok' : 'warn';
       $('destEtaLine').textContent = dest.reliableRoute
-        ? `Est. ${dest.remainingKm} km remaining · ~${formatDurationMin(dest.etaMinutes)} (ETA ~${etaTime})`
-        : `Off cached route — ~${dest.straightKm} km straight-line (~${formatDurationMin(dest.etaMinutes)} rough est.)`;
+        ? `Faltam cerca de ${formatKmPt(dest.remainingKm)} · ${formatDurationMin(dest.etaMinutes)} (chegada às ${etaTime})`
+        : `Fora da rota: cerca de ${formatKmPt(dest.straightKm)} em linha recta (${formatDurationMin(dest.etaMinutes)}, estimativa grosseira)`;
     }
   }
 
@@ -1429,11 +1338,11 @@ class RoadCompanionApp {
         li.className = 'incident-item';
         const aheadTag =
           item.distanceAheadKm != null
-            ? `Ahead ${item.distanceAheadKm} km${item.positionBasis === 'route-ahead' ? ' on route' : ''} · `
+            ? `A ${formatKmPt(item.distanceAheadKm)}${item.positionBasis === 'route-ahead' ? ' na rota' : ''} · `
             : '';
         const delayTag = item.delayMinutes ? ` (+${item.delayMinutes} min)` : '';
         const road = item.road ? `[${item.road}] ` : '';
-        const statusPrefix = state.isLive ? '' : '(Cached / unverified) ';
+        const statusPrefix = state.isLive ? '' : '(Guardado, por confirmar) ';
         li.textContent = `${statusPrefix}${aheadTag}${road}${item.title}${delayTag}`;
         list.appendChild(li);
       }
@@ -1448,7 +1357,7 @@ class RoadCompanionApp {
     const top = items[0];
     const currentSpeedKmh = this.lastSnapshot?.position?.speedKmh ?? null;
     const prefix = isPt
-      ? (state.isLive ? 'Trânsito à frente' : 'Registo de trânsito em cache')
+      ? (state.isLive ? 'Trânsito à frente' : 'Registo de trânsito guardado')
       : (state.isLive ? 'Live traffic ahead' : 'Cached traffic report');
     const etaPart = top.distanceAheadKm != null && top.distanceAheadKm > 0
       ? `, ${formatEtaSpeech(top.distanceAheadKm, currentSpeedKmh, isPt)}`
@@ -1477,12 +1386,12 @@ class RoadCompanionApp {
 
   async enrichSpeedLimitsWithTomTom() {
     if (!this.activePack) {
-      this.showBanner('No Corridor Pack', 'Load or download a corridor pack first.');
+      this.showBanner('Sem corredor', 'Carregue ou descarregue primeiro um corredor.');
       return;
     }
     const apiKey = ($('trafficApiKeyInput').value || this.settings.trafficApiKey || '').trim();
     if (!apiKey) {
-      this.showBanner('TomTom Key Needed', 'Paste your free TomTom API key (developer.tomtom.com) above, then tap Enrich Offline Speed Limits.');
+      this.showBanner('Falta a chave TomTom', 'Cole acima a sua chave gratuita (developer.tomtom.com) e toque de novo.');
       return;
     }
     this.settings.trafficApiKey = apiKey;
@@ -1509,7 +1418,7 @@ class RoadCompanionApp {
       await this.verifyOfflineReadiness();
       this.renderSimTracks();
     } catch (err) {
-      txt.textContent = `Speed enrichment paused: ${err.message}`;
+      txt.textContent = `Actualização interrompida: ${err.message}`;
     } finally {
       btn.disabled = false;
     }
@@ -1536,16 +1445,11 @@ class RoadCompanionApp {
         ? `Velocidade ${speedKmh} quilómetros por hora.`
         : `Speed ${speedKmh} kilometres per hour.`);
     }
-    const approxKmh = s.blueprintContext?.approxLocationSpeedKmh ?? s.mappedLimitKmh ?? 60;
-    if (s.mappedLimitKmh != null) {
-      parts.push(isPt
-        ? `Velocidade aproximada nesta localização: cerca de ${approxKmh} quilómetros por hora. Respeite a sinalização.`
-        : `Approximate speed at this location: about ${approxKmh} kilometres per hour. Follow road signs.`);
-    } else {
-      parts.push(isPt
-        ? `Limite exacto não mapeado. Velocidade aproximada nesta localização: cerca de ${approxKmh} quilómetros por hora. Respeite a sinalização.`
-        : `Exact limit unmapped. Approximate speed at this location: about ${approxKmh} kilometres per hour. Follow road signs.`);
+    if (this.settings.allowUnvalidatedNumericVoice) {
+      const { kmh } = this.engine.resolveLocationLimit(s.limitInput);
+      parts.push(isPt ? `Limite aqui: ${kmh} quilómetros por hora.` : `Limit here: ${kmh} kilometres per hour.`);
     }
+    parts.push(isPt ? 'Respeite a sinalização.' : 'Follow road signs.');
     if (s.currentSettlement) {
       parts.push(isPt ? `Dentro de ${s.currentSettlement.name}.` : `Inside ${s.currentSettlement.name}.`);
     } else if (s.nearestSettlement) {
@@ -1594,7 +1498,7 @@ class RoadCompanionApp {
     const list = $('alertLogList');
     list.innerHTML = '';
     if (!alerts || !alerts.length) {
-      list.innerHTML = '<li class="alert-empty">No road alerts yet. Start a trip or run a parked simulation.</li>';
+      list.innerHTML = '<li class="alert-empty">Ainda sem avisos. Inicie uma viagem ou uma simulação.</li>';
       return;
     }
     for (const a of alerts.slice(0, 15)) {
@@ -1614,20 +1518,21 @@ class RoadCompanionApp {
 
   _createAlertRow(alert) {
     const CAT_TAGS = {
-      speed_limit: 'Speed',
-      speeding: 'Speeding',
-      early_speed: 'Early Warn',
-      caution: 'Caution',
-      traffic: 'Traffic',
-      settlement: 'Town',
-      beach_resort: 'Beach/Resort',
-      poi: 'Service',
+      speed_limit: 'Limite',
+      speeding: 'Excesso',
+      early_speed: 'À frente',
+      caution: 'Atenção',
+      traffic: 'Trânsito',
+      settlement: 'Localidade',
+      beach_resort: 'Praia',
+      poi: 'Serviço',
+      direction: 'Sentido',
     };
     const li = document.createElement('li');
     li.className = 'alert-row';
     li.dataset.priority = String(alert.priority ?? 3);
     const left = document.createElement('span');
-    const tagText = CAT_TAGS[alert.category] || 'Alert';
+    const tagText = CAT_TAGS[alert.category] || 'Aviso';
     const tag = document.createElement('span');
     tag.className = 'alert-cat-tag';
     tag.textContent = tagText;
@@ -1647,21 +1552,21 @@ class RoadCompanionApp {
 
   renderVoiceDiagnostics(diag) {
     if (!diag.supported) {
-      $('voiceDiagText').textContent = 'Web Speech Synthesis is not supported by this browser.';
+      $('voiceDiagText').textContent = 'Este navegador não suporta voz.';
       return;
     }
     $('voiceDiagText').textContent =
-      `Active voice: ${diag.activeVoiceName} (${diag.activeVoiceLang}) · ` +
+      `Voz activa: ${diag.activeVoiceName} (${diag.activeVoiceLang}) · ` +
       (diag.activeVoiceLocal === true
-        ? 'Local offline voice'
+        ? 'funciona offline'
         : diag.activeVoiceLocal === false
-          ? 'Network voice (may not work offline)'
-          : 'Default system voice') +
-      ` · ${diag.localVoiceCount} local / ${diag.totalVoices} total installed.`;
+          ? 'precisa de Internet'
+          : 'voz do sistema') +
+      ` · ${diag.localVoiceCount} locais / ${diag.totalVoices} instaladas.`;
 
     const select = $('voiceSelect');
     const prevVal = this.settings.voiceURI;
-    select.innerHTML = '<option value="">Auto (prefer local offline voice)</option>';
+    select.innerHTML = '<option value="">Automática (prefere voz offline)</option>';
     for (const v of diag.voices) {
       const opt = document.createElement('option');
       opt.value = v.voiceURI;
@@ -1674,9 +1579,9 @@ class RoadCompanionApp {
   async renderPacksList() {
     const container = $('packsList');
     container.innerHTML = '';
-    const packs = await this.storage.listCorridorPacks().catch(() => []);
+    const packs = (await this.storage.listCorridorPacks().catch(() => [])).map(localizePack);
     if (!packs.length) {
-      container.innerHTML = '<p class="helper-text">No offline corridor packs saved. Download one above while connected.</p>';
+      container.innerHTML = '<p class="helper-text">Nenhum corredor guardado. Descarregue um acima quando tiver Internet.</p>';
       return;
     }
     for (const p of packs) {
@@ -1686,16 +1591,19 @@ class RoadCompanionApp {
       card.dataset.active = String(isActive);
 
       const title = document.createElement('strong');
-      title.textContent = `${p.name}${isActive ? ' (Active)' : ''}`;
+      title.textContent = `${p.name}${isActive ? ' (activo)' : ''}`;
 
       const meta = document.createElement('div');
       meta.className = 'pack-meta';
-      const dateStr = p.downloadedAt ? new Date(p.downloadedAt).toLocaleString() : 'Unknown';
-      meta.innerHTML = `
-        <span>Source: ${p.source || 'OpenStreetMap'}</span>
-        <span>Downloaded: ${dateStr} · Version ${p.version || '1.0'} · Size: ${formatBytes(p.sizeBytes)}</span>
-        <span>Coverage: ${p.coverage?.corridorLengthKm ?? '?'} km corridor · ${p.stats?.mappedSpeedSegmentCount ?? p.roadSegments?.length ?? 0} speed segments · ${p.stats?.settlementCount ?? p.settlements?.length ?? 0} settlements · ${p.stats?.poiCount ?? p.pois?.length ?? 0} POIs</span>
-      `;
+      const dateStr = p.downloadedAt ? new Date(p.downloadedAt).toLocaleString('pt-PT') : 'data desconhecida';
+      const metaLine = text => {
+        const span = document.createElement('span');
+        span.textContent = text;
+        meta.appendChild(span);
+      };
+      metaLine(`Fonte: ${p.source || 'OpenStreetMap'}`);
+      metaLine(`Descarregado: ${dateStr} · Versão ${p.version || '1.0'} · Tamanho: ${formatBytes(p.sizeBytes)}`);
+      metaLine(`Cobertura: ${formatKmPt(p.coverage?.corridorLengthKm ?? '?')} · ${p.stats?.mappedSpeedSegmentCount ?? p.roadSegments?.length ?? 0} troços com limite · ${p.stats?.settlementCount ?? p.settlements?.length ?? 0} localidades · ${p.stats?.poiCount ?? p.pois?.length ?? 0} serviços`);
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
@@ -1703,7 +1611,7 @@ class RoadCompanionApp {
         const useBtn = document.createElement('button');
         useBtn.type = 'button';
         useBtn.className = 'btn-secondary btn-sm';
-        useBtn.textContent = 'Use Pack';
+        useBtn.textContent = 'Usar';
         useBtn.addEventListener('click', async () => {
           this.setActivePack(p);
           await this.storage.setKV('activePackId', p.id);
@@ -1716,9 +1624,9 @@ class RoadCompanionApp {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn-ghost btn-sm';
-      delBtn.textContent = 'Delete';
+      delBtn.textContent = 'Eliminar';
       delBtn.addEventListener('click', async () => {
-        if (!confirm(`Delete offline pack "${p.name}"?`)) return;
+        if (!confirm(`Eliminar o corredor «${p.name}»?`)) return;
         await this.storage.deleteCorridorPack(p.id);
         if (this.activePack?.id === p.id) {
           this.activePack = null;
@@ -1743,7 +1651,7 @@ class RoadCompanionApp {
     if (originVal === 'gps') {
       if (this.lastSnapshot?.position) {
         origin = {
-          name: 'Current GPS',
+          name: 'Ponto de partida',
           lat: this.lastSnapshot.position.lat,
           lon: this.lastSnapshot.position.lon,
         };
@@ -1752,9 +1660,9 @@ class RoadCompanionApp {
           const pos = await new Promise((resolve, reject) =>
             navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 }),
           );
-          origin = { name: 'Current GPS', lat: pos.coords.latitude, lon: pos.coords.longitude };
+          origin = { name: 'Ponto de partida', lat: pos.coords.latitude, lon: pos.coords.longitude };
         } catch {
-          this.showBanner('GPS Position Unavailable', 'Could not read current GPS position for download start point. Choose a city preset instead.');
+          this.showBanner('Posição GPS indisponível', 'Não foi possível ler a posição actual. Escolha uma cidade como partida.');
           return;
         }
       }
@@ -1763,7 +1671,7 @@ class RoadCompanionApp {
     }
 
     if (origin.name === destPreset.name) {
-      this.showBanner('Invalid Corridor', 'Start point and destination must be different.');
+      this.showBanner('Corredor inválido', 'A partida e o destino têm de ser diferentes.');
       return;
     }
 
@@ -1794,11 +1702,11 @@ class RoadCompanionApp {
       this.renderSimTracks();
     } catch (err) {
       if (err.name === 'AbortError') {
-        txt.textContent = 'Download paused/cancelled. Progress checkpoint saved — tap Download / Resume to continue later.';
+        txt.textContent = 'Descarga interrompida. O progresso ficou guardado; toque em Descarregar para continuar.';
       } else if (isQuotaError(err)) {
-        txt.textContent = `Storage limit error: ${err.message}`;
+        txt.textContent = `Limite de armazenamento: ${err.message}`;
       } else {
-        txt.textContent = `Download paused (${err.message}). Checkpoint saved — retry when connectivity improves.`;
+        txt.textContent = `Descarga interrompida (${err.message}). O progresso ficou guardado; tente de novo com melhor ligação.`;
       }
     } finally {
       dlBtn.disabled = false;
@@ -1811,7 +1719,7 @@ class RoadCompanionApp {
     container.innerHTML = '';
     const tracks = buildSimulationTracks(this.activePack);
     if (!tracks.length) {
-      container.innerHTML = '<p class="helper-text">Load or download a corridor pack first to run GPS simulations.</p>';
+      container.innerHTML = '<p class="helper-text">Carregue primeiro um corredor para poder simular.</p>';
       return;
     }
     for (const track of tracks) {
@@ -1821,11 +1729,11 @@ class RoadCompanionApp {
       title.textContent = track.name;
       const desc = document.createElement('p');
       desc.className = 'helper-text';
-      desc.textContent = `${track.description} (${track.fixes.length} fixes)`;
+      desc.textContent = `${track.description} (${track.fixes.length} posições)`;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-primary btn-sm';
-      btn.textContent = 'Replay Track';
+      btn.textContent = 'Simular';
       btn.addEventListener('click', () => {
         if (this.watchId !== null) this.stopLiveTrip();
         this.engine.resetTripState();
@@ -1843,43 +1751,48 @@ class RoadCompanionApp {
     if (!st.running) {
       banner.hidden = true;
       if (st.completed) {
-        $('tripStatusText').textContent = `Simulation finished (${st.total} fixes)`;
+        $('tripStatusText').textContent = `Simulação terminada (${st.total} posições)`;
       }
       return;
     }
     banner.hidden = false;
-    $('simBannerTitle').textContent = `Simulating: ${st.trackName}`;
-    $('simBannerMeta').textContent = `Fix ${st.index} of ${st.total} · Running offline road-matching engine`;
+    $('simBannerTitle').textContent = `A simular: ${st.trackName}`;
+    $('simBannerMeta').textContent = `Posição ${st.index} de ${st.total}`;
   }
 
   async refreshHistoryStats() {
     try {
       const count = await this.storage.getGpsFixCount();
       const trips = await this.storage.listTrips();
-      $('gpsStatsText').textContent = `${count} GPS fixes across ${trips.length} recorded trip${trips.length === 1 ? '' : 's'} saved locally on this device.`;
+      $('gpsStatsText').textContent = `${count} posições GPS em ${trips.length} ${trips.length === 1 ? 'viagem guardada' : 'viagens guardadas'} neste dispositivo.`;
 
       const ul = $('tripsList');
       ul.innerHTML = '';
       if (!trips.length) {
-        ul.innerHTML = '<li class="helper-text">No live trips recorded yet.</li>';
+        ul.innerHTML = '<li class="helper-text">Ainda sem viagens registadas.</li>';
         return;
       }
       for (const t of trips.slice(0, 12)) {
         const li = document.createElement('li');
         li.className = 'trip-card';
-        const started = new Date(t.startedAt).toLocaleString();
-        li.innerHTML = `<strong>${t.destinationName}</strong><span class="helper-text">${started} · ${t.fixCount} fixes · Max ${t.maxSpeedKmh} km/h</span>`;
+        const started = new Date(t.startedAt).toLocaleString('pt-PT');
+        const name = document.createElement('strong');
+        name.textContent = t.destinationName;
+        const info = document.createElement('span');
+        info.className = 'helper-text';
+        info.textContent = `${started} · ${t.fixCount} posições · máx. ${t.maxSpeedKmh} km/h`;
+        li.append(name, info);
         ul.appendChild(li);
       }
     } catch {
-      $('gpsStatsText').textContent = 'IndexedDB trip history unavailable.';
+      $('gpsStatsText').textContent = 'Histórico de viagens indisponível.';
     }
   }
 
   async exportHistory(format) {
     const fixes = await this.storage.getAllGpsFixes().catch(() => []);
     if (!fixes.length) {
-      this.showBanner('Nothing to Export', 'No live GPS fixes have been saved on this device yet.');
+      this.showBanner('Nada para exportar', 'Ainda não há posições GPS guardadas neste dispositivo.');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');

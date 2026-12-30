@@ -40,8 +40,8 @@ export function buildSimulationTracks(pack) {
     }
     tracks.push({
       id: 'en1-xai-xai-maxixe',
-      name: 'EN1 Pilot: Xai-Xai → Inharrime → Maxixe',
-      description: 'Replays real EN1 route points through towns, mapped speed zones, unmapped zones, and ahead-along-route services.',
+      name: 'EN1: Xai-Xai → Inharrime → Maxixe',
+      description: 'Percurso real pela EN1, com localidades, limites e serviços.',
       fixes,
     });
   }
@@ -72,14 +72,14 @@ export function buildSimulationTracks(pack) {
     };
 
     // 1. Enter lower mapped limit smoothly
-    pushSeg(segLow, Math.max(40, segLow.maxSpeedKmh - 5), 8, 3, `Mapped ${segLow.maxSpeedKmh} zone (compliant)`);
+    pushSeg(segLow, Math.max(40, segLow.maxSpeedKmh - 5), 8, 3, `Zona de ${segLow.maxSpeedKmh}, dentro do limite`);
     // 2. Speeding over mapped limit (3 fixes -> triggers alert once, then deduplicated)
-    pushSeg(segLow, segLow.maxSpeedKmh + 14, 9, 4, `Exceeding ${segLow.maxSpeedKmh} limit`);
+    pushSeg(segLow, segLow.maxSpeedKmh + 14, 9, 4, `Acima do limite de ${segLow.maxSpeedKmh}`);
     // 3. Poor GPS accuracy spike (±95m -> must suppress uncertain limit & speeding alerts)
-    pushSeg(segLow, segLow.maxSpeedKmh + 20, 95, 3, 'Poor GPS accuracy (±95m) — alerts suppressed');
+    pushSeg(segLow, segLow.maxSpeedKmh + 20, 95, 3, 'GPS fraco (±95 m), sem avisos de velocidade');
     // 4. Transition to higher mapped limit
-    pushSeg(segHigh, segHigh.maxSpeedKmh - 2, 10, 3, `Mapped ${segHigh.maxSpeedKmh} zone`);
-    // 5. Enter unmapped rural stretch (must show Unknown — NEVER infer legal limit!)
+    pushSeg(segHigh, segHigh.maxSpeedKmh - 2, 10, 3, `Zona de ${segHigh.maxSpeedKmh}`);
+    // 5. Enter unmapped rural stretch (must fall back to the N1 limit, never a blank card)
     const unmappedPt = pack.routePoints.find(([lat, lon]) => {
       return !mappedSegs.some(
         s => Math.abs(s.points[0][0] - lat) < 0.02 && Math.abs(s.points[0][1] - lon) < 0.02,
@@ -93,14 +93,14 @@ export function buildSimulationTracks(pack) {
         speedMps: 85 / 3.6,
         headingDeg: 45,
         timestamp: baseTime + fixes.length * 3000,
-        note: 'Unmapped speed zone — must show Unknown',
+        note: 'Troço sem limite no mapa: usa o limite da N1',
       });
     }
 
     tracks.push({
       id: 'speed-accuracy-unknown',
-      name: 'Acceptance Test: Speed Limits, Unknown & Poor GPS',
-      description: 'Tests mapped limit transitions, speeding alert deduplication, ±95m GPS suppression, and honest Unknown limit fallback.',
+      name: 'Teste: limites, troço sem dados e GPS fraco',
+      description: 'Mudanças de limite, excesso de velocidade, GPS fraco e troço sem limite no mapa.',
       fixes,
     });
   }
@@ -134,13 +134,13 @@ export function buildSimulationTracks(pack) {
       speedMps: 60 / 3.6,
       headingDeg: 0,
       timestamp: baseTime + i * 3500,
-      note: `Boundary test near ${targetTown.name} (step ${i + 1}/${offsets.length})`,
+      note: `Limite de ${targetTown.name} (passo ${i + 1}/${offsets.length})`,
     }));
 
     tracks.push({
       id: 'settlement-hysteresis',
-      name: `Acceptance Test: ${targetTown.name} Geofence Hysteresis`,
-      description: 'Oscillates across the town edge inside the hysteresis band to verify entry is announced once without spamming.',
+      name: `Teste: entrada em ${targetTown.name}`,
+      description: 'Oscila à entrada da localidade para confirmar que o aviso só é dado uma vez.',
       fixes,
     });
   }

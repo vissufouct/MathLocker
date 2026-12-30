@@ -5,7 +5,7 @@
   "date": "2026-12-30",
   "provenance": {
     "geofabrikPbfTimestamp": "2026-12-29T21:22:51Z",
-    "geofabrikSha256": "d16e0e0dd935bee1bd281ede2a6ca2fc8a4a6467d7",
+    "geofabrikSha256": null,
     "license": "© OpenStreetMap contributors | ODbL 1.0",
     "method": "pyosmium; selecção de vias rodoviárias com ref N/EN ou atributos de velocidade",
     "disclaimerPt": "Dados reais do OpenStreetMap; não são placas verificadas. Inventário preliminar, não usar como fiscalização ou navegação. Não activar avisos numéricos apenas com esta base.",

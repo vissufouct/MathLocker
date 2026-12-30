@@ -42,7 +42,7 @@ export class CompanionStorage {
   async open() {
     if (this.db) return this.db;
     if (typeof indexedDB === 'undefined') {
-      throw new Error('IndexedDB is not supported in this browser.');
+      throw new Error('IndexedDB não suportado neste navegador');
     }
 
     this.db = await new Promise((resolve, reject) => {
@@ -127,7 +127,7 @@ export class CompanionStorage {
     const limitBytes = Math.max(5, Number(storageLimitMb || 50)) * 1024 * 1024;
     if (otherBytes + sizeBytes > limitBytes) {
       const err = new Error(
-        `Storage limit reached (${storageLimitMb} MB cap). Delete an unused pack or raise the storage limit.`
+        `Limite de ${storageLimitMb} MB atingido. Elimine um corredor ou aumente o limite.`
       );
       err.name = 'QuotaExceededError';
       err.code = 'APP_STORAGE_LIMIT';

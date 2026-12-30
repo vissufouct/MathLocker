@@ -16,10 +16,10 @@ const OVERPASS_MIRRORS = [
 export const MOZAMBIQUE_PRESETS = [
   { id: 'maputo', name: 'Maputo', lat: -25.9692, lon: 32.5732 },
   { id: 'xai-xai', name: 'Xai-Xai, Gaza', lat: -25.0519, lon: 33.6442 },
-  { id: 'inhambane', name: 'Inhambane City', lat: -23.8650, lon: 35.3833 },
+  { id: 'inhambane', name: 'Cidade de Inhambane', lat: -23.8650, lon: 35.3833 },
   { id: 'vilankulo', name: 'Vilankulo, Inhambane', lat: -22.0056, lon: 35.3125 },
   { id: 'beira', name: 'Beira, Sofala', lat: -19.8436, lon: 34.8389 },
-  { id: 'maxixe', name: 'Maxixe, Inhambane Province', lat: -23.8597, lon: 35.3472 },
+  { id: 'maxixe', name: 'Maxixe, Inhambane', lat: -23.8597, lon: 35.3472 },
 ];
 
 function parseMaxSpeed(raw) {
@@ -143,7 +143,7 @@ out center geom tags;
       lastErr = err;
     }
   }
-  throw lastErr || new Error('All Overpass mirrors unavailable');
+  throw lastErr || new Error('servidores Overpass indisponíveis');
 }
 
 export class CorridorDownloader {
@@ -165,7 +165,7 @@ export class CorridorDownloader {
    */
   async downloadCorridor({ origin, destination, storageLimitMb = 50, onProgress }) {
     if (!navigator.onLine) {
-      throw new Error('Offline — connect to the internet while parked to download corridor data.');
+      throw new Error('Sem Internet: ligue-se, com o carro parado, para descarregar.');
     }
 
     this.cancel();
@@ -183,12 +183,12 @@ export class CorridorDownloader {
     try {
       // Step 1: Route geometry via OSRM (resumed if already checkpointed)
       if (!state || !state.routePoints?.length) {
-        report('routing', 8, `Calculating driving corridor to ${destination.name} via OSRM…`);
+        report('routing', 8, `A calcular a rota até ${destination.name}…`);
         const osrmUrl = `${OSRM_BASE}/${origin.lon.toFixed(5)},${origin.lat.toFixed(5)};${destination.lon.toFixed(5)},${destination.lat.toFixed(5)}?overview=full&geometries=geojson&steps=false`;
         const osrm = await fetchWithRetry(osrmUrl, {}, { retries: 2, baseDelayMs: 1200, signal });
         const route = osrm.routes?.[0];
         if (!route?.geometry?.coordinates?.length) {
-          throw new Error('No road route returned by OSRM for these coordinates.');
+          throw new Error('Não foi encontrada uma rota por estrada.');
         }
 
         const rawPts = route.geometry.coordinates.map(([lon, lat]) => [
@@ -219,7 +219,7 @@ export class CorridorDownloader {
         report(
           'resuming',
           15 + Math.round((state.completedChunks / state.boxes.length) * 75),
-          `Resuming corridor download from chunk ${state.completedChunks + 1} of ${state.boxes.length}…`,
+          `A retomar na parte ${state.completedChunks + 1} de ${state.boxes.length}…`,
         );
       }
 
@@ -231,7 +231,7 @@ export class CorridorDownloader {
 
       for (let i = state.completedChunks; i < total; i++) {
         const pct = 15 + Math.round((i / total) * 78);
-        report('downloading', pct, `Fetching OpenStreetMap corridor chunk ${i + 1} of ${total}…`, {
+        report('downloading', pct, `A descarregar a parte ${i + 1} de ${total}…`, {
           chunksCompleted: i,
           chunksTotal: total,
         });
@@ -311,12 +311,12 @@ export class CorridorDownloader {
               name:
                 name ||
                 (category === 'fuel'
-                  ? 'Petrol Station (unnamed in OSM)'
+                  ? 'Bomba sem nome no mapa'
                   : category === 'hospital'
-                    ? 'Health Facility (unnamed in OSM)'
+                    ? 'Unidade de saúde sem nome no mapa'
                     : category === 'repair'
-                      ? 'Vehicle Repair (unnamed in OSM)'
-                      : 'Rest Stop'),
+                      ? 'Oficina sem nome no mapa'
+                      : 'Área de descanso'),
               category,
               brand: tags.brand || tags.operator || null,
               lat: Number(lat.toFixed(5)),
@@ -335,7 +335,7 @@ export class CorridorDownloader {
       }
 
       // Step 3: Finalize and persist corridor pack
-      report('saving', 96, 'Saving offline corridor pack to IndexedDB…');
+      report('saving', 96, 'A guardar o corredor…');
 
       let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
       for (const [lat, lon] of state.routePoints) {
@@ -354,7 +354,7 @@ export class CorridorDownloader {
         name: `${origin.name} → ${destination.name}`,
         version: '1.0.0',
         source: 'OpenStreetMap (Overpass API) & OSRM public routing',
-        attribution: '© OpenStreetMap contributors (ODbL). Road signs always take precedence.',
+        attribution: '© contribuidores do OpenStreetMap (ODbL).',
         downloadedAt: new Date().toISOString(),
         bundled: false,
         origin,
@@ -387,7 +387,7 @@ export class CorridorDownloader {
 
       const saved = await this.storage.saveCorridorPack(pack, storageLimitMb);
       await this.storage.deleteKV(checkpointKey);
-      report('done', 100, `Saved ${pack.name} (${pack.coverage.corridorLengthKm} km, ${pack.stats.poiCount} POIs).`, {
+      report('done', 100, `Guardado: ${pack.name} (${pack.coverage.corridorLengthKm} km, ${pack.stats.poiCount} serviços).`, {
         chunksCompleted: total,
         chunksTotal: total,
       });
@@ -404,13 +404,13 @@ export class CorridorDownloader {
    */
   async enrichSpeedLimitsWithTomTom({ pack, apiKey, storageLimitMb = 50, onProgress }) {
     if (!navigator.onLine) {
-      throw new Error('Offline — connect to the internet while parked to enrich speed limits.');
+      throw new Error('Sem Internet: ligue-se, com o carro parado, para obter os limites.');
     }
     if (!apiKey || !apiKey.trim()) {
-      throw new Error('Enter a free TomTom API key first (developer.tomtom.com).');
+      throw new Error('Introduza primeiro uma chave TomTom (developer.tomtom.com).');
     }
     if (!pack?.routePoints?.length) {
-      throw new Error('No active corridor route points to enrich.');
+      throw new Error('Não há um corredor activo.');
     }
 
     this.cancel();
@@ -456,7 +456,7 @@ export class CorridorDownloader {
         const pct = Math.round(((i + 0.5) / chunks.length) * 85);
         report(
           pct,
-          `Fetching TomTom speed limits chunk ${i + 1}/${chunks.length} (km ${Math.round(cum[startIdx])}–${Math.round(cum[endIdx])})…`,
+          `A obter limites TomTom, parte ${i + 1}/${chunks.length} (km ${Math.round(cum[startIdx])}–${Math.round(cum[endIdx])})…`,
         );
 
         const slice = pack.routePoints.slice(startIdx, endIdx + 1);
@@ -530,14 +530,14 @@ export class CorridorDownloader {
       }
 
       if (tomtomSegments.length === 0) {
-        throw new Error('TomTom returned 0 mapped speed segments for this corridor. Verify your API key has Snap to Roads enabled.');
+        throw new Error('A TomTom não devolveu limites para este corredor. Confirme que a chave tem Snap to Roads activo.');
       }
 
       // Keep existing OSM segments + add TomTom segments (deduplicating any previous TomTom run)
       const osmOnly = (pack.roadSegments || []).filter(s => !String(s.id).startsWith('tt-'));
       const mergedSegments = [...osmOnly, ...tomtomSegments].sort((a, b) => (a.routeKm ?? 0) - (b.routeKm ?? 0));
 
-      report(94, `Saving ${tomtomSegments.length} TomTom speed segments into offline IndexedDB pack…`);
+      report(94, `A guardar ${tomtomSegments.length} troços TomTom…`);
       const updatedPack = {
         ...pack,
         version: `${pack.version.split('+')[0]}+tt`,
@@ -552,7 +552,7 @@ export class CorridorDownloader {
       };
 
       const saved = await this.storage.saveCorridorPack(updatedPack, storageLimitMb);
-      report(100, `Offline pack enriched: +${tomtomSegments.length} TomTom speed segments cached (${mergedSegments.length} total).`);
+      report(100, `Concluído: mais ${tomtomSegments.length} troços TomTom (${mergedSegments.length} no total).`);
       return saved;
     } finally {
       this.abortController = null;

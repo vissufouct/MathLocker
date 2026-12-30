@@ -1,7 +1,8 @@
 {
-  "name": "Road Companion — Mozambique",
+  "name": "Road Companion: Moçambique",
   "short_name": "Road Companion",
-  "description": "Installable, offline-first hands-free road assistance PWA for Mozambique (EN1 corridor to Maxixe, Inhambane Province).",
+  "description": "Assistente de estrada para Moçambique, com avisos por voz na EN1 entre Maputo e Maxixe, mesmo sem Internet.",
+  "lang": "pt-PT",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

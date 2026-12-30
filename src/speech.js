@@ -103,7 +103,7 @@ export class SpeechController {
       supported: this.supported,
       totalVoices: this.voices.length,
       localVoiceCount: localVoices.length,
-      activeVoiceName: active ? active.name : 'System default',
+      activeVoiceName: active ? active.name : 'voz do sistema',
       activeVoiceLang: active ? active.lang : this.language,
       activeVoiceLocal: active ? Boolean(active.localService) : null,
       voices: this.voices.map(v => ({
@@ -231,7 +231,7 @@ export class SpeechController {
 
   testOfflineSpeech() {
     if (!this.supported) {
-      return { ok: false, message: 'Speech synthesis is not supported by this browser.' };
+      return { ok: false, message: 'Este navegador não suporta voz.' };
     }
     const diag = this.getDiagnostics();
     const isPt = (this.language || 'pt-PT').toLowerCase().startsWith('pt');
@@ -260,10 +260,10 @@ export class SpeechController {
       localVoice: diag.activeVoiceLocal,
       voiceName: diag.activeVoiceName,
       message: diag.activeVoiceLocal
-        ? `Playing test via local offline voice: ${diag.activeVoiceName}`
+        ? `A testar a voz offline: ${diag.activeVoiceName}`
         : diag.localVoiceCount === 0
-          ? `Playing via ${diag.activeVoiceName} (no local offline voice detected — test again in Airplane Mode)`
-          : `Playing via ${diag.activeVoiceName}`,
+          ? `A testar: ${diag.activeVoiceName} (sem voz offline instalada; pode não funcionar sem Internet)`
+          : `A testar: ${diag.activeVoiceName}`,
     };
   }
 }
