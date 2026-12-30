@@ -6,7 +6,7 @@
  */
 
 const DB_NAME = 'road-companion-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: adds the road atlas stores; existing stores are untouched
 
 function reqToPromise(req) {
   return new Promise((resolve, reject) => {
@@ -72,8 +72,19 @@ export class CompanionStorage {
         if (!db.objectStoreNames.contains('kv')) {
           db.createObjectStore('kv', { keyPath: 'key' });
         }
+        if (!db.objectStoreNames.contains('atlasChunks')) {
+          db.createObjectStore('atlasChunks', { keyPath: ['versionKey', 'chunkId'] });
+        }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // Let a newer version of the app, opened in another tab, upgrade the database
+        req.result.onversionchange = () => {
+          req.result.close();
+          this.db = null;
+        };
+        resolve(req.result);
+      };
+      req.onblocked = () => reject(new Error('Feche os outros separadores do Road Companion e recarregue'));
       req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
     });
 
@@ -151,6 +162,64 @@ export class CompanionStorage {
     const db = await this.open();
     const tx = db.transaction('corridorPacks', 'readwrite');
     tx.objectStore('corridorPacks').delete(id);
+    await txDone(tx);
+  }
+
+  // --- Road atlas (chunks + the active version, kept in kv) ---
+  async getActiveAtlas() {
+    return this.getKV('atlasActive', null);
+  }
+
+  async setActiveAtlas(active) {
+    return this.setKV('atlasActive', active);
+  }
+
+  async getAtlasChunk(versionKey, chunkId) {
+    const db = await this.open();
+    const row = await reqToPromise(db.transaction('atlasChunks', 'readonly').objectStore('atlasChunks').get([versionKey, chunkId]));
+    return row?.data ?? null;
+  }
+
+  async getAtlasChunkHash(versionKey, chunkId) {
+    const db = await this.open();
+    const row = await reqToPromise(db.transaction('atlasChunks', 'readonly').objectStore('atlasChunks').get([versionKey, chunkId]));
+    return row?.sha256 ?? null;
+  }
+
+  async saveAtlasChunk(versionKey, chunkId, sha256, data) {
+    const db = await this.open();
+    const tx = db.transaction('atlasChunks', 'readwrite');
+    tx.objectStore('atlasChunks').put({ versionKey, chunkId, sha256, data });
+    await txDone(tx);
+  }
+
+  /** Refuses a download that would not fit the user's limit, counting stored corridors. */
+  async assertAtlasFits(bytes, storageLimitMb = 50) {
+    const packs = await this.listCorridorPacks();
+    const used = packs.reduce((sum, p) => sum + (p.sizeBytes || 0), 0);
+    if (used + bytes > Math.max(5, Number(storageLimitMb || 50)) * 1024 * 1024) {
+      const err = new Error(`O atlas não cabe no limite de ${storageLimitMb} MB. Aumente o limite ou elimine um corredor.`);
+      err.name = 'QuotaExceededError';
+      err.code = 'APP_STORAGE_LIMIT';
+      throw err;
+    }
+  }
+
+  async deleteOtherAtlasChunks(keepVersionKey) {
+    const db = await this.open();
+    const tx = db.transaction('atlasChunks', 'readwrite');
+    const store = tx.objectStore('atlasChunks');
+    for (const key of await reqToPromise(store.getAllKeys())) {
+      if (key[0] !== keepVersionKey) store.delete(key);
+    }
+    await txDone(tx);
+  }
+
+  async clearAtlas() {
+    const db = await this.open();
+    const tx = db.transaction(['atlasChunks', 'kv'], 'readwrite');
+    tx.objectStore('kv').delete('atlasActive');
+    tx.objectStore('atlasChunks').clear();
     await txDone(tx);
   }
 

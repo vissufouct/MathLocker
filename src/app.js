@@ -5,16 +5,15 @@
 
 import {
   RoadEngine,
-  N1_LIMIT_KMH,
   DEFAULT_SETTINGS,
-  VEHICLE_CATEGORIES,
-  resolveVehicleCategory,
   POI_CATEGORY_LABELS,
   POI_CATEGORY_LABELS_PT,
   CAUTION_LABELS_PT,
   isPortugueseLang,
   formatEtaSpeech,
 } from './road-engine.js';
+import { VEHICLE_CATEGORIES, resolveVehicleCategory, migrateSettings } from './speed-policy.js';
+import { AtlasManager } from './atlas-loader.js';
 import { CompanionStorage, buildGpxExport, isQuotaError } from './storage.js';
 import { SpeechController } from './speech.js';
 import { TrafficManager } from './traffic.js';
@@ -24,13 +23,15 @@ import { buildSimulationTracks, TrackSimulator } from './simulator.js';
 
 const BUNDLED_PACK_URL = './data/mozambique-en1-maxixe.json';
 const BLUEPRINT_URL = './data/mozambique-speed-blueprint-v3.json';
+const EVIDENCE_URL = './data/evidence/road-evidence.json';
+const GPS_TIMEOUT_MS = 15000; // No fix for this long while driving: the road position is no longer known
 const $ = id => document.getElementById(id);
 
 function formatBytes(bytes) {
   if (bytes == null || !Number.isFinite(bytes)) return 'desconhecido';
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
 }
 
 function formatTime(ts) {
@@ -72,6 +73,10 @@ class RoadCompanionApp {
       onStateChange: st => this.renderSimBanner(st),
     });
 
+    this.atlas = new AtlasManager({ store: this.storage, onChange: index => this.engine.setAtlas(index) });
+    this.atlasAbort = null;
+    this.lastFixAt = 0;
+    this.gpsWatchdog = null;
     this.activePack = null;
     this.blueprint = null;
     this.watchId = null;
@@ -106,8 +111,9 @@ class RoadCompanionApp {
     // Open IndexedDB & restore settings
     try {
       await this.storage.open();
-      const savedSettings = await this.storage.getKV('settings', null);
-      if (savedSettings) {
+      const storedSettings = await this.storage.getKV('settings', null);
+      if (storedSettings) {
+        const savedSettings = migrateSettings(storedSettings);
         this.settings = {
           ...DEFAULT_SETTINGS,
           ...savedSettings,
@@ -117,6 +123,7 @@ class RoadCompanionApp {
             ...(savedSettings.poiCategories || {}),
           },
         };
+        await this.saveSettings();
       }
     } catch (err) {
       this.showBanner('Aviso de armazenamento', `IndexedDB indisponível (${err.message}). Os dados ficam só em memória.`);
@@ -126,7 +133,8 @@ class RoadCompanionApp {
     this.syncSettingsForm();
 
     // Load or seed bundled EN1 corridor pack & Mozambique V3.0 georeferenced speed inventory
-    await Promise.all([this.ensureBaselinePack(), this.loadBlueprint()]);
+    await Promise.all([this.ensureBaselinePack(), this.loadBlueprint(), this.loadEvidence(), this.atlas.init()]);
+    this.renderAtlasStatus();
     await this.traffic.init();
     if (this.traffic.isConfigured() && navigator.onLine) {
       this.traffic.refresh(true, { pack: this.engine.pack, destination: this.engine.destination });
@@ -261,6 +269,12 @@ class RoadCompanionApp {
 
     $('downloadCorridorBtn').addEventListener('click', () => this.startCorridorDownload());
     $('cancelDownloadBtn').addEventListener('click', () => this.downloader.cancel());
+    $('atlasInstallBtn').addEventListener('click', () => this.installAtlas());
+    $('atlasCancelBtn').addEventListener('click', () => this.atlasAbort?.abort());
+    $('atlasRemoveBtn').addEventListener('click', async () => {
+      await this.atlas.remove();
+      this.renderAtlasStatus();
+    });
     $('blueprintViewSelect').addEventListener('change', () => this.renderBlueprintViewer());
 
     // Voice & Alerts controls
@@ -307,7 +321,6 @@ class RoadCompanionApp {
 
     const toggleBindings = [
       ['togNoviceDriver', 'noviceDriver'],
-      ['togUnvalidatedNumericVoice', 'allowUnvalidatedNumericVoice'],
       ['togEarlySpeed', 'earlySpeedWarning'],
       ['togCautionZones', 'cautionZoneAlerts'],
       ['togSpeedLimit', 'speedLimitAlerts'],
@@ -325,7 +338,7 @@ class RoadCompanionApp {
         this.settings[key] = Boolean(e.target.checked);
         this.applySettingsToSystems();
         this.saveSettings();
-        if (key === 'noviceDriver' || key === 'allowUnvalidatedNumericVoice') {
+        if (key === 'noviceDriver') {
           this.renderSpeedLimitCard();
         }
       });
@@ -612,7 +625,6 @@ class RoadCompanionApp {
     $('langSelect').value = this.settings.language;
     $('vehicleCategorySelect').value = resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass).id;
     $('togNoviceDriver').checked = Boolean(this.settings.noviceDriver);
-    $('togUnvalidatedNumericVoice').checked = Boolean(this.settings.allowUnvalidatedNumericVoice);
     $('volumeRange').value = String(this.settings.volume);
     $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
     $('rateRange').value = String(this.settings.rate);
@@ -667,33 +679,83 @@ class RoadCompanionApp {
     this.renderBlueprintViewer();
   }
 
+  /** Reviewed sign records shipped with the app. An empty or unreadable file simply means no verified signs. */
+  async loadEvidence() {
+    try {
+      const res = await fetch(EVIDENCE_URL);
+      const data = res.ok ? await res.json() : null;
+      if (data?.schemaVersion === 1) this.engine.setEvidence(data.evidence);
+    } catch {
+      // No verified signs
+    }
+  }
+
+  renderAtlasStatus() {
+    const st = this.atlas.status();
+    $('atlasStatusText').textContent = !st.installed
+      ? 'Atlas V4 não instalado: a posição na estrada usa os dados anteriores.'
+      : `Atlas ${st.version} · ${st.regionName} · ${st.storedChunks}/${st.totalChunks} blocos (${formatBytes(st.bytes)})` +
+        `${st.complete ? '' : ' · cobertura parcial'} · ${st.verifiedSigns} placas verificadas · origem ${st.sourceSha256.slice(0, 8)}`;
+    $('atlasErrorText').textContent = st.error ?? '';
+    $('atlasErrorText').hidden = !st.error;
+    $('atlasRemoveBtn').hidden = !st.installed;
+  }
+
+  async installAtlas() {
+    if (this.isTripActive()) {
+      this.showBanner('Viagem em curso', 'Descarregue o atlas com o carro parado e a viagem terminada.');
+      return;
+    }
+    const txt = $('atlasProgressText');
+    this.atlasAbort = new AbortController();
+    $('atlasInstallBtn').disabled = true;
+    $('atlasCancelBtn').hidden = false;
+    txt.hidden = false;
+    txt.textContent = 'A preparar…';
+    try {
+      const st = await this.atlas.install($('atlasRegionSelect').value, {
+        signal: this.atlasAbort.signal,
+        limitMb: this.settings.storageLimitMb,
+        onProgress: p => { txt.textContent = `${p.percent}% · ${formatBytes(p.doneBytes)} de ${formatBytes(p.totalBytes)}`; },
+      });
+      txt.textContent = `Guardado e verificado: ${formatBytes(st.bytes)}.`;
+    } catch (err) {
+      txt.textContent = err.name === 'AbortError'
+        ? 'Cancelado. Os blocos já guardados são aproveitados na próxima vez.'
+        : `Não instalado: ${err.message}. ${this.atlas.status().installed ? 'A versão anterior continua activa.' : ''}`;
+    } finally {
+      $('atlasInstallBtn').disabled = false;
+      $('atlasCancelBtn').hidden = true;
+      this.atlasAbort = null;
+      this.renderAtlasStatus();
+    }
+  }
+
   /**
-   * Speed limit card. Always shows a number: mapped value, town limit or the N1 limit
-   * (see RoadEngine.resolveLocationLimit). Without a snapshot it shows the N1 limit.
+   * Speed limit card. Shows a number only for a verified sign (see speed-policy.js).
+   * It is never left empty: without proof it says so, and any map value goes in the detail line below.
    */
   renderSpeedLimitCard(snap = this.lastSnapshot) {
-    const { kmh, basis } = this.engine.resolveLocationLimit(snap?.limitInput);
-    const speeding = Boolean(snap?.speeding);
-    const poorGps = snap?.gpsQuality === 'poor';
-    const verified = snap?.limitStatus === 'verified';
-    const town = snap?.currentSettlement?.name;
+    const ctx = snap?.speedContext ?? this.engine.resolveWithoutPosition();
+    const proven = ctx.numericRoadLimitVoiceAllowed;
+    const poorGps = ctx.matchStatus === 'poor_gps';
+    const overPosted = snap?.speeding === 'posted';
 
-    $('speedLimitSign').dataset.state = speeding ? 'speeding' : poorGps ? 'approx' : 'mapped';
-    $('speedLimitValue').textContent = String(kmh);
-    $('speedLimitTag').textContent = speeding ? 'ABRANDE' : poorGps ? 'GPS FRACO' : 'KM/H';
-
-    const caption = poorGps
-      ? 'Último limite conhecido'
-      : basis === 'osm-mapped'
-        ? (verified ? 'Limite verificado' : 'Limite indicado no mapa')
-        : basis === 'town-art33'
-          ? `Dentro da localidade${town ? `: ${town}` : ''}`
-          : kmh < N1_LIMIT_KMH
-            ? 'Máximo da sua categoria'
-            : snap && !snap.routeMatch?.onRoute
-              ? 'Fora da rota: limite de referência'
-              : 'Limite da estrada N1';
-    $('limitCaption').textContent = `${caption} · os sinais têm prioridade`;
+    $('speedLimitSign').dataset.state = overPosted ? 'speeding' : proven ? 'mapped' : 'unknown';
+    $('speedLimitValue').textContent = proven ? String(ctx.postedLimitKmh) : '—';
+    $('speedLimitTag').textContent = overPosted ? 'ABRANDE' : proven ? 'KM/H' : 'SEM PROVA';
+    $('limitCaption').textContent = snap?.speeding === 'ceiling'
+      ? 'Acima do máximo legal da sua categoria'
+      : proven
+        ? 'Limite sinalizado e verificado'
+        : poorGps
+          ? 'GPS fraco · siga os sinais'
+          : ctx.evidenceStatus === 'conflict'
+            ? 'Provas em conflito · siga os sinais'
+            : 'Limite não confirmado · siga os sinais';
+    const ref = $('limitReference');
+    ref.hidden = proven || ctx.osmReferenceKmh == null;
+    ref.textContent = ref.hidden ? '' : `${ctx.referenceSource} · não confirmado: ${ctx.osmReferenceKmh} km/h`;
   }
 
   renderBlueprintViewer() {
@@ -1002,6 +1064,11 @@ class RoadCompanionApp {
 
     this.simulator.stop(false);
     this.engine.resetTripState();
+    this.lastFixAt = Date.now();
+    clearInterval(this.gpsWatchdog);
+    this.gpsWatchdog = setInterval(() => {
+      if (Date.now() - this.lastFixAt > GPS_TIMEOUT_MS) this.loseLocation();
+    }, 5000);
 
     this.currentTrip = {
       id: `trip-${Date.now()}`,
@@ -1024,6 +1091,8 @@ class RoadCompanionApp {
     this.watchId = navigator.geolocation.watchPosition(
       pos => {
         const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+        if (pos.timestamp && Date.now() - pos.timestamp > GPS_TIMEOUT_MS) return; // Old cached position
+        this.lastFixAt = Date.now();
         this.handlePositionFix({
           lat: latitude,
           lon: longitude,
@@ -1058,6 +1127,8 @@ class RoadCompanionApp {
       navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
     }
+    clearInterval(this.gpsWatchdog);
+    this.loseLocation();
     this.releaseWakeLock();
 
     if (this.currentTrip) {
@@ -1081,7 +1152,16 @@ class RoadCompanionApp {
     });
   }
 
+  /** The position is no longer known: withdraw any limit from the card and from the voice queue. */
+  loseLocation() {
+    const speedContext = this.engine.invalidateLocation();
+    if (this.lastSnapshot) this.lastSnapshot = { ...this.lastSnapshot, speedContext, speeding: null };
+    this.speech.retractEvidence([]);
+    this.renderSpeedLimitCard();
+  }
+
   handleGeolocationError(err) {
+    this.loseLocation();
     let title = 'Erro de GPS';
     let msg = err.message || 'Não foi possível obter a localização.';
 
@@ -1105,7 +1185,12 @@ class RoadCompanionApp {
   }
 
   async handlePositionFix(fix) {
+    this.atlas.ensureAround(fix.lat, fix.lon, this.lastSnapshot?.speedContext.direction).then(() => {
+      if (this.atlas.error) this.renderAtlasStatus();
+    });
     const snap = this.engine.processFix(fix);
+    this.speech.retractEvidence([snap.speedContext.evidenceId, snap.verifiedReduction?.evidenceId]);
+    if (!snap.position) return; // Unusable first fix
     this.lastSnapshot = snap;
     this.renderTelemetry(snap, fix);
 
@@ -1149,7 +1234,7 @@ class RoadCompanionApp {
           speedKmh: snap.position.speedKmh,
           speedSource: snap.position.speedSource,
           headingDeg: snap.position.headingDeg,
-          mappedLimitKmh: snap.mappedLimitKmh,
+          postedLimitKmh: snap.speedContext.postedLimitKmh,
         })
         .catch(err => {
           if (isQuotaError(err)) {
@@ -1164,6 +1249,7 @@ class RoadCompanionApp {
         text: alert.text,
         priority: alert.priority,
         dedupKey: alert.dedupKey,
+        evidenceId: alert.evidenceId,
       });
       this.storage.addAlert(alert).catch(() => {});
       this.prependAlertRow(alert);
@@ -1214,11 +1300,14 @@ class RoadCompanionApp {
     const nextBeach = snap.nextBeachEntrance;
     const eta = km => formatEtaSpeech(km, position.speedKmh, true);
     let early = null;
-    if (upcomingSpeedChange) {
+    if (snap.verifiedReduction) {
+      const { valueKmh, distanceAheadM } = snap.verifiedReduction;
+      early = [`↓ ${valueKmh} km/h`, `Limite sinalizado de ${valueKmh} km/h a ${formatDistancePt(distanceAheadM, distanceAheadM / 1000)}.`];
+    } else if (upcomingSpeedChange) {
       const where = `${formatDistancePt(upcomingSpeedChange.distanceAheadMeters, upcomingSpeedChange.distanceAheadKm)} (${eta(upcomingSpeedChange.distanceAheadKm)})`;
       early = [
-        `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`,
-        `O limite baixa para ${upcomingSpeedChange.maxSpeedKmh} km/h a ${where}. Atenção aos sinais.`,
+        'À FRENTE',
+        `Possível redução de velocidade a ${where}. Respeite a sinalização.`,
       ];
     } else if (upcomingCaution) {
       const where = `${formatDistancePt(upcomingCaution.distanceAheadMeters, upcomingCaution.distanceAheadKm)} (${eta(upcomingCaution.distanceAheadKm)})`;
@@ -1226,10 +1315,9 @@ class RoadCompanionApp {
       early = ['ATENÇÃO', `${label} a ${where}. Abrande se necessário.`];
     } else if (upcomingSettlement) {
       const where = `${formatDistancePt(upcomingSettlement.edgeAheadMeters, upcomingSettlement.edgeAheadKm)} (${eta(upcomingSettlement.edgeAheadKm)})`;
-      const townKmh = snap.blueprintContext.legalInsideKmh;
       early = [
-        `LOCALIDADE · ${townKmh}`,
-        `${upcomingSettlement.settlement.name} a ${where}. Limite em localidade: ${townKmh} km/h.`,
+        'LOCALIDADE',
+        `${upcomingSettlement.settlement.name} a ${where}. Reduza se necessário e respeite a sinalização.`,
       ];
     } else if (this.settings.beachResortAlerts && nextBeach && nextBeach.distanceAheadKm <= 2.5) {
       const where = `${formatDistancePt(nextBeach.distanceAheadMeters, nextBeach.distanceAheadKm)} (${eta(nextBeach.distanceAheadKm)})`;
@@ -1445,10 +1533,10 @@ class RoadCompanionApp {
         ? `Velocidade ${speedKmh} quilómetros por hora.`
         : `Speed ${speedKmh} kilometres per hour.`);
     }
-    if (this.settings.allowUnvalidatedNumericVoice) {
-      const { kmh } = this.engine.resolveLocationLimit(s.limitInput);
-      parts.push(isPt ? `Limite aqui: ${kmh} quilómetros por hora.` : `Limit here: ${kmh} kilometres per hour.`);
-    }
+    const { numericRoadLimitVoiceAllowed, postedLimitKmh, evidenceId } = s.speedContext;
+    parts.push(numericRoadLimitVoiceAllowed
+      ? (isPt ? `Limite sinalizado: ${postedLimitKmh} quilómetros por hora.` : `Posted limit: ${postedLimitKmh} kilometres per hour.`)
+      : (isPt ? 'Limite não confirmado.' : 'Speed limit not confirmed.'));
     parts.push(isPt ? 'Respeite a sinalização.' : 'Follow road signs.');
     if (s.currentSettlement) {
       parts.push(isPt ? `Dentro de ${s.currentSettlement.name}.` : `Inside ${s.currentSettlement.name}.`);
@@ -1490,6 +1578,7 @@ class RoadCompanionApp {
       text: parts.join(' '),
       priority: 1,
       dedupKey: `status-${Date.now()}`,
+      evidenceId,
       force: true,
     });
   }

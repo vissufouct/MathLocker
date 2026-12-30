@@ -72,14 +72,14 @@ export function buildSimulationTracks(pack) {
     };
 
     // 1. Enter lower mapped limit smoothly
-    pushSeg(segLow, Math.max(40, segLow.maxSpeedKmh - 5), 8, 3, `Zona de ${segLow.maxSpeedKmh}, dentro do limite`);
+    pushSeg(segLow, Math.max(40, segLow.maxSpeedKmh - 5), 8, 3, `Referência ${segLow.maxSpeedKmh} (não confirmada)`);
     // 2. Speeding over mapped limit (3 fixes -> triggers alert once, then deduplicated)
-    pushSeg(segLow, segLow.maxSpeedKmh + 14, 9, 4, `Acima do limite de ${segLow.maxSpeedKmh}`);
+    pushSeg(segLow, segLow.maxSpeedKmh + 14, 9, 4, `Acima da referência ${segLow.maxSpeedKmh}: sem aviso, por falta de prova`);
     // 3. Poor GPS accuracy spike (±95m -> must suppress uncertain limit & speeding alerts)
     pushSeg(segLow, segLow.maxSpeedKmh + 20, 95, 3, 'GPS fraco (±95 m), sem avisos de velocidade');
     // 4. Transition to higher mapped limit
-    pushSeg(segHigh, segHigh.maxSpeedKmh - 2, 10, 3, `Zona de ${segHigh.maxSpeedKmh}`);
-    // 5. Enter unmapped rural stretch (must fall back to the N1 limit, never a blank card)
+    pushSeg(segHigh, segHigh.maxSpeedKmh - 2, 10, 3, `Referência ${segHigh.maxSpeedKmh} (não confirmada)`);
+    // 5. Enter unmapped rural stretch (must say the limit is not confirmed)
     const unmappedPt = pack.routePoints.find(([lat, lon]) => {
       return !mappedSegs.some(
         s => Math.abs(s.points[0][0] - lat) < 0.02 && Math.abs(s.points[0][1] - lon) < 0.02,
@@ -93,7 +93,7 @@ export function buildSimulationTracks(pack) {
         speedMps: 85 / 3.6,
         headingDeg: 45,
         timestamp: baseTime + fixes.length * 3000,
-        note: 'Troço sem limite no mapa: usa o limite da N1',
+        note: 'Troço sem limite no mapa: limite não confirmado',
       });
     }
 

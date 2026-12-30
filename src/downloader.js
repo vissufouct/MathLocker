@@ -398,7 +398,7 @@ export class CorridorDownloader {
   }
 
   /**
-   * Enriches an offline corridor pack with commercial road speed limits using TomTom Snap to Roads v1
+   * Enriches an offline corridor pack with commercial speed references (never verified limits) using TomTom Snap to Roads v1
    * (chunked <= 70 km per request, ~7 requests for the full 474 km Maputo -> Maxixe EN1 corridor).
    * Preserves explicit source attribution and caches results into IndexedDB for full offline driving.
    */
@@ -456,7 +456,7 @@ export class CorridorDownloader {
         const pct = Math.round(((i + 0.5) / chunks.length) * 85);
         report(
           pct,
-          `A obter limites TomTom, parte ${i + 1}/${chunks.length} (km ${Math.round(cum[startIdx])}–${Math.round(cum[endIdx])})…`,
+          `A obter referências TomTom, parte ${i + 1}/${chunks.length} (km ${Math.round(cum[startIdx])}–${Math.round(cum[endIdx])})…`,
         );
 
         const slice = pack.routePoints.slice(startIdx, endIdx + 1);
@@ -530,7 +530,7 @@ export class CorridorDownloader {
       }
 
       if (tomtomSegments.length === 0) {
-        throw new Error('A TomTom não devolveu limites para este corredor. Confirme que a chave tem Snap to Roads activo.');
+        throw new Error('A TomTom não devolveu velocidades para este corredor. Confirme que a chave tem Snap to Roads activo.');
       }
 
       // Keep existing OSM segments + add TomTom segments (deduplicating any previous TomTom run)
