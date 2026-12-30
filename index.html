@@ -1,99 +1,566 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MathLocker</title>
-    <!-- The main stylesheet defines the colour palette and layout rules. -->
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <!-- The app container holds all of the screens. Only one screen is visible at a time. -->
-    <div id="app">
-      <!-- Lock Screen: presents a math challenge to the child. -->
-      <div id="lockScreen" class="screen">
-        <h1 class="title">MathLocker</h1>
-        <div id="challengeContainer" class="challenge">
-          <!-- The question text will be injected here by the script. -->
-          <p id="question" class="question"></p>
-          <input
-            type="text"
-            id="answerInput"
-            placeholder="Enter your answer"
-            class="answer-input"
-            inputmode="numeric"
-          />
-          <button id="submitAnswer" class="btn primary-btn">Submit</button>
-          <p id="feedback" class="feedback"></p>
-        </div>
-        <button id="bypassBtn" class="btn secondary-btn bypass">Parent Bypass</button>
-      </div>
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0c1720">
+  <meta name="description" content="Assistente de estrada para Moçambique: limites de velocidade, localidades, serviços e avisos por voz na EN1, mesmo sem Internet.">
+  <title>Road Companion · Assistente de estrada, Moçambique</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#hud-main">Saltar para o painel de condução</a>
 
-      <!-- Unlocked Screen: shown when the correct answer or valid PIN has been provided. -->
-      <div id="unlockedScreen" class="screen hidden">
-        <h1 class="title success">Unlocked!</h1>
-        <p class="message">Good job! The device is now unlocked.</p>
-        <button id="newChallengeBtn" class="btn primary-btn">Lock Again</button>
-      </div>
-
-      <!-- Parent PIN Prompt Screen: allows a parent to bypass the challenge with a PIN. -->
-      <div id="bypassScreen" class="screen hidden">
-        <h2 class="title">Parent PIN</h2>
-        <p class="message">Enter your PIN to unlock or access settings.</p>
-        <input
-          type="password"
-          id="pinInput"
-          placeholder="PIN"
-          class="answer-input"
-        />
-        <button id="pinSubmitBtn" class="btn primary-btn">Unlock</button>
-        <p id="pinFeedback" class="feedback"></p>
-        <button id="settingsBtn" class="btn secondary-btn small">Settings</button>
-        <button id="forgotPinBtn" class="btn tertiary-btn small">Forgot PIN?</button>
-        <button id="backToLockBtn" class="btn tertiary-btn small">Back</button>
-      </div>
-
-      <!-- Settings Screen: parents can configure difficulty, operations, PIN and recovery email. -->
-      <div id="settingsScreen" class="screen hidden">
-        <h2 class="title">Parent Control Panel</h2>
-        <form id="settingsForm" class="settings-form">
-          <fieldset>
-            <legend>Choose operations</legend>
-            <label><input type="checkbox" name="addition" /> Addition</label>
-            <label><input type="checkbox" name="subtraction" /> Subtraction</label>
-            <label><input type="checkbox" name="multiplication" /> Multiplication</label>
-            <label><input type="checkbox" name="word" /> Word Problems</label>
-          </fieldset>
-          <label>
-            Number Range
-            <select name="range">
-              <option value="10">0–10 (Easy)</option>
-              <option value="20">0–20 (Medium)</option>
-              <option value="100">0–100 (Hard)</option>
-            </select>
-          </label>
-          <label>
-            Set New PIN
-            <input type="password" name="newPin" placeholder="New PIN" />
-          </label>
-          <label>
-            Recovery Email
-            <input type="email" name="email" placeholder="you@example.com" />
-          </label>
-          <button type="submit" class="btn primary-btn">Save Settings</button>
-          <p id="settingsFeedback" class="feedback"></p>
-        </form>
-        <button id="settingsBackBtn" class="btn secondary-btn small">Back</button>
-      </div>
-
-      <!-- Recovery Screen: acknowledges that a recovery email has been 'sent'. -->
-      <div id="recoveryScreen" class="screen hidden">
-        <h2 class="title">Recovery Email Sent</h2>
-        <p class="message" id="recoveryMessage"></p>
-        <button id="recoveryBackBtn" class="btn primary-btn">Back to Lock</button>
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <img src="./icons/icon.svg" alt="" width="34" height="34" class="brand-icon" aria-hidden="true">
+      <div class="brand-text">
+        <h1>Road Companion</h1>
+        <p class="brand-sub" id="corridorSubtitle">EN1 · Maputo → Maxixe</p>
       </div>
     </div>
-    <!-- The core logic for the application lives in script.js. -->
-    <script src="script.js"></script>
-  </body>
+
+    <div class="status-pills" aria-label="Estado do sistema">
+      <span class="pill" id="connPill" data-state="online">Online</span>
+      <span class="pill" id="offlineReadyPill" data-state="checking">A verificar…</span>
+      <span class="pill" id="gpsAccPill" data-state="idle">GPS desligado</span>
+    </div>
+  </header>
+
+  <main id="hud-main" class="hud-shell">
+    <!-- Permission / Warning Banner (shown only when needed) -->
+    <section id="alertBanner" class="banner" hidden role="status" aria-live="polite">
+      <div class="banner-body">
+        <strong id="bannerTitle">Aviso</strong>
+        <p id="bannerText"></p>
+      </div>
+      <button type="button" id="bannerDismissBtn" class="btn-ghost btn-sm" aria-label="Fechar aviso">Fechar</button>
+    </section>
+
+    <!-- Active Simulation Indicator -->
+    <section id="simBanner" class="sim-banner" hidden role="status" aria-live="polite">
+      <div>
+        <strong id="simBannerTitle">Simulação de GPS</strong>
+        <p id="simBannerMeta" class="muted">A simular percurso…</p>
+      </div>
+      <button type="button" id="stopSimBtn" class="btn-danger btn-sm">Parar simulação</button>
+    </section>
+
+    <!-- Primary Driving Instrument Cluster -->
+    <section class="instrument-cluster" aria-label="Velocidade e controlos da viagem">
+      <div class="speed-stage">
+        <div class="speed-readout" aria-live="off">
+          <div class="speed-value-row">
+            <span id="speedValue" class="speed-number">--</span>
+            <span class="speed-unit">km/h</span>
+          </div>
+          <div class="speed-meta">
+            <span id="tripStatusText">Pronto a iniciar</span>
+            <span aria-hidden="true">·</span>
+            <span id="speedSourceText">GPS inactivo</span>
+          </div>
+        </div>
+
+        <div class="limit-panel" aria-label="Limite de velocidade">
+          <div id="speedLimitSign" class="limit-sign" data-state="mapped" role="status" aria-live="polite">
+            <span id="speedLimitValue" class="limit-number">100</span>
+            <span id="speedLimitTag" class="limit-tag">KM/H</span>
+          </div>
+          <p id="limitCaption" class="limit-caption">Limite da estrada N1 · os sinais têm prioridade</p>
+        </div>
+      </div>
+
+      <!-- Early Warning Lookahead Strip (appears calmly ahead of speed drops, towns, tolls, schools) -->
+      <div id="earlyWarningStrip" class="early-warning" hidden role="status" aria-live="polite">
+        <span id="earlyWarningBadge" class="early-badge">À FRENTE</span>
+        <span id="earlyWarningText" class="early-text"></span>
+      </div>
+
+      <!-- Large hands-free primary controls -->
+      <div class="primary-actions">
+        <button type="button" id="startStopBtn" class="btn-primary btn-xl" data-running="false">
+          <span id="startStopLabel">Iniciar viagem</span>
+        </button>
+        <div class="secondary-actions">
+          <button type="button" id="muteBtn" class="btn-secondary" aria-pressed="false">Voz ligada</button>
+          <button type="button" id="speakStatusBtn" class="btn-secondary">Ouvir estado</button>
+          <button type="button" id="wakeLockBtn" class="btn-secondary" aria-pressed="false">Ecrã fixo: não</button>
+        </div>
+      </div>
+
+      <!-- Telemetry micro-strip -->
+      <div class="telemetry-strip">
+        <span id="coordsText" class="mono">Posição: à espera do GPS</span>
+        <span id="roadNameText">Estrada: —</span>
+      </div>
+    </section>
+
+    <!-- Driving Context Cards: Settlement, Próximo serviço, Destination & ETA -->
+    <section class="context-grid" aria-label="Contexto da rota">
+      <article class="card" id="settlementCard">
+        <div class="card-head">
+          <h2>Localidade e costa</h2>
+          <span id="settlementBadge" class="badge">Em espera</span>
+        </div>
+        <p id="settlementName" class="card-primary">À espera de posição</p>
+        <p id="settlementDetail" class="card-sub">Localidades e praias activas. Altere em Voz e avisos.</p>
+        <p id="beachEntranceLine" class="coast-sub" hidden></p>
+      </article>
+
+      <article class="card" id="serviceCard">
+        <div class="card-head">
+          <h2>Próximo serviço</h2>
+          <span id="serviceCatBadge" class="badge">Na rota</span>
+        </div>
+        <p id="serviceName" class="card-primary">Ainda sem posição</p>
+        <p id="serviceDetail" class="card-sub">Combustível, saúde, descanso, comida e oficinas à frente na EN1.</p>
+        <ul id="moreServicesList" class="mini-service-list" aria-label="Próximos serviços"></ul>
+      </article>
+
+      <article class="card" id="destinationCard">
+        <div class="card-head">
+          <h2>Destino</h2>
+          <span id="etaBasisBadge" class="badge">Estimativa</span>
+        </div>
+        <p id="destName" class="card-primary">Maxixe, Inhambane</p>
+        <p id="destEtaLine" class="card-sub">Inicie a viagem para ver a distância e a hora de chegada.</p>
+      </article>
+    </section>
+
+    <!-- Traffic & Road Incidents Card -->
+    <section class="card traffic-card" aria-label="Trânsito e incidentes">
+      <div class="card-head">
+        <h2>Trânsito e incidentes</h2>
+        <div class="card-head-actions">
+          <span id="trafficStatusBadge" class="badge" data-tone="neutral">Sem serviço</span>
+          <button type="button" id="trafficQuickActionBtn" class="btn-ghost btn-sm">Configurar</button>
+        </div>
+      </div>
+      <p id="trafficSummary" class="card-sub">Junte uma chave gratuita TomTom ou HERE em Voz e avisos para ver o trânsito em directo.</p>
+      <ul id="trafficItemsList" class="incident-list" hidden></ul>
+    </section>
+
+    <!-- Concise Registo de avisos -->
+    <section class="card log-card" aria-label="Avisos recentes">
+      <div class="card-head">
+        <h2>Registo de avisos</h2>
+        <button type="button" id="clearAlertsBtn" class="btn-ghost btn-sm">Limpar</button>
+      </div>
+      <ul id="alertLogList" class="alert-log" aria-live="polite">
+        <li class="alert-empty">Ainda sem avisos. Inicie uma viagem ou uma simulação.</li>
+      </ul>
+    </section>
+
+    <!-- Parked Setup Toolbar -->
+    <nav class="parked-nav" aria-label="Definições e ferramentas">
+      <button type="button" class="nav-btn" data-open-dialog="dataDialog">Dados offline</button>
+      <button type="button" class="nav-btn" data-open-dialog="voiceDialog">Voz e avisos</button>
+      <button type="button" class="nav-btn" data-open-dialog="simDialog">Simular</button>
+      <button type="button" class="nav-btn" data-open-dialog="privacyDialog">Histórico e privacidade</button>
+    </nav>
+
+    <footer class="safety-footer">
+      <p>
+        <strong>Apenas um auxílio à condução:</strong> os sinais de trânsito têm sempre prioridade sobre os dados do mapa.
+        Mantenha o ecrã visível durante a viagem: com o ecrã bloqueado, o navegador pode parar o GPS ou a voz.
+        Dados do mapa: <span id="footerAttribution">&copy; contribuidores do OpenStreetMap (ODbL).</span>
+      </p>
+    </footer>
+  </main>
+
+  <!-- DIALOG 1: OFFLINE DATA & CORRIDOR DOWNLOADS -->
+  <dialog id="dataDialog" class="modal" aria-labelledby="dataDialogTitle">
+    <div class="modal-header">
+      <h2 id="dataDialogTitle">Dados offline e corredores</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Fechar</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Estado offline</h3>
+        <ul class="checklist" id="readinessChecklist">
+          <li id="chkSw">Service Worker: a verificar…</li>
+          <li id="chkShell">Aplicação guardada: a verificar…</li>
+          <li id="chkDb">Corredor offline: a verificar…</li>
+          <li id="chkPersist">Armazenamento persistente: a verificar…</li>
+          <li id="chkVoice">Vozes offline: a verificar…</li>
+        </ul>
+        <div class="row-actions">
+          <button type="button" id="requestPersistBtn" class="btn-secondary btn-sm">Pedir armazenamento persistente</button>
+          <button type="button" id="recheckOfflineBtn" class="btn-ghost btn-sm">Verificar de novo</button>
+        </div>
+        <p id="storageQuotaText" class="helper-text">A calcular o espaço ocupado…</p>
+      </div>
+
+      <div class="panel-box">
+        <h3>Descarregar corredor (com o carro parado)</h3>
+        <p class="helper-text">
+          Descarrega a rota (OSRM) e os limites, localidades e serviços do OpenStreetMap, por partes. Se falhar, retoma onde ficou.
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Partida</span>
+            <select id="dlOriginSelect">
+              <option value="gps">Posição GPS actual (se disponível)</option>
+              <option value="maputo" selected>Maputo (-25.97, 32.57)</option>
+              <option value="xai-xai">Xai-Xai, Gaza (-25.05, 33.64)</option>
+              <option value="vilankulo">Vilankulo, Inhambane (-22.01, 35.31)</option>
+              <option value="beira">Beira, Sofala (-19.84, 34.84)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Destino</span>
+            <select id="dlDestSelect">
+              <option value="maxixe" selected>Maxixe, Inhambane</option>
+              <option value="inhambane">Cidade de Inhambane</option>
+              <option value="maputo">Maputo</option>
+              <option value="xai-xai">Xai-Xai, Gaza</option>
+              <option value="vilankulo">Vilankulo, Inhambane</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Espaço máximo (MB)</span>
+            <input type="number" id="storageLimitInput" min="5" max="250" step="5" value="50">
+          </label>
+        </div>
+        <div class="progress-wrap" id="dlProgressWrap" hidden>
+          <progress id="dlProgressBar" max="100" value="0"></progress>
+          <p id="dlProgressText" class="helper-text"></p>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="downloadCorridorBtn" class="btn-primary btn-sm">Descarregar corredor</button>
+          <button type="button" id="cancelDownloadBtn" class="btn-danger btn-sm" hidden>Cancelar</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Corredores guardados</h3>
+        <div id="packsList" class="packs-list"></div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Inventário de limites de velocidade (V3.0)</h3>
+        <p id="blueprintSummaryText" class="helper-text">
+          A carregar o inventário…
+        </p>
+        <label class="field">
+          <span>Secção</span>
+          <select id="blueprintViewSelect">
+            <option value="corridor" selected>01 · Corredor prioritário N1/N5 Xai-Xai → Inhambane (68 segmentos)</option>
+            <option value="national">02 · Cobertura nacional por estrada (52 estradas, 4931 troços)</option>
+            <option value="examples">02b · Exemplos fora do corredor (7 troços)</option>
+            <option value="legal">03 · Código da Estrada Art. 33 (9 categorias de veículo)</option>
+          </select>
+        </label>
+        <div class="blueprint-table-wrap">
+          <table class="blueprint-table" aria-label="Inventário de limites V3.0">
+            <thead id="blueprintTableHead">
+              <tr>
+                <th>#</th>
+                <th>Via / OSM</th>
+                <th>Sentido</th>
+                <th>km/h OSM</th>
+                <th>Zona próxima*</th>
+              </tr>
+            </thead>
+            <tbody id="blueprintZonesBody"></tbody>
+          </table>
+        </div>
+        <p id="blueprintHistNote" class="blueprint-hist-note"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 2: VOICE, ALERTS & DISPLAY SETTINGS -->
+  <dialog id="voiceDialog" class="modal" aria-labelledby="voiceDialogTitle">
+    <div class="modal-header">
+      <h2 id="voiceDialogTitle">Voz, avisos e ecrã</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Fechar</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Voz</h3>
+        <p id="voiceDiagText" class="helper-text">A verificar as vozes instaladas…</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Idioma da voz</span>
+            <select id="langSelect">
+              <option value="pt-PT" selected>Português (Portugal)</option>
+              <option value="en-GB">Inglês (Reino Unido)</option>
+              <option value="en-US">Inglês (EUA)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Voz</span>
+            <select id="voiceSelect">
+              <option value="">Automática (prefere voz offline)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Volume (<span id="volumeValueText">100%</span>)</span>
+            <input type="range" id="volumeRange" min="0" max="1" step="0.05" value="1">
+          </label>
+          <label class="field">
+            <span>Velocidade da voz (<span id="rateValueText">1.0×</span>)</span>
+            <input type="range" id="rateRange" min="0.8" max="1.3" step="0.05" value="1">
+          </label>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="testSpeechBtn" class="btn-secondary btn-sm">Testar voz</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Veículo e condutor (Código da Estrada, art. 33)</h3>
+        <p class="helper-text">
+          A categoria define os limites máximos legais. Na N1 a aplicação nunca indica mais de 100 km/h.
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Categoria do veículo</span>
+            <select id="vehicleCategorySelect">
+              <option value="ciclomotor_quadriciclo">Ciclomotor / quadriciclo (40 dentro / 45 fora)</option>
+              <option value="motociclo_simples">Motociclo simples (50 dentro / 90 fora)</option>
+              <option value="motociclo_com_carro">Motociclo com carro (50 dentro / 70 fora)</option>
+              <option value="ligeiro_passageiros_sem_reboque" selected>Ligeiro passageiros / misto sem reboque (60 dentro / 120 fora)</option>
+              <option value="ligeiro_passageiros_com_reboque">Ligeiro passageiros / misto com reboque (60 dentro / 100 fora)</option>
+              <option value="ligeiro_mercadorias">Ligeiro de mercadorias (60 dentro / 100 fora)</option>
+              <option value="pesado_passageiros">Pesado de passageiros (60 dentro / 100 fora)</option>
+              <option value="pesado_mercadorias_misto">Pesado de mercadorias / misto (60 dentro / 100 fora)</option>
+              <option value="tractor_agricola">Tractor agrícola (30 dentro / 40 fora)</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togNoviceDriver">
+            <span>Condutor não profissional habilitado na classe há menos de 1 ano (máximo 90 km/h)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togUnvalidatedNumericVoice" checked>
+            <span>Dizer os limites em número (desligado: apenas «respeite a sinalização»)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head-row">
+          <h3>Categorias de avisos</h3>
+          <div class="row-actions">
+            <button type="button" id="alertsSelectAllBtn" class="btn-ghost btn-sm">Todos</button>
+            <button type="button" id="alertsEssentialBtn" class="btn-ghost btn-sm">Só essenciais</button>
+          </div>
+        </div>
+        <p class="helper-text">Escolha os avisos que quer ouvir durante a viagem.</p>
+
+        <fieldset class="category-fieldset">
+          <legend>Velocidade e perigos</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togEarlySpeed" checked>
+            <span>Aviso antecipado de limites mais baixos e localidades</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togSpeedLimit" checked>
+            <span>Mudanças de limite de velocidade</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togSpeeding" checked>
+            <span>Excesso de velocidade</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togCautionZones" checked>
+            <span>Perigos (portagens, lombas, escolas)</span>
+          </label>
+          <div class="inline-pair">
+            <label class="field">
+              <span>Antecedência (metros)</span>
+              <input type="number" id="earlyWarnMetersInput" min="350" max="1500" step="50" value="800">
+            </label>
+            <label class="field">
+              <span>Tolerância (+km/h)</span>
+              <input type="number" id="speedingTolInput" min="0" max="20" step="1" value="5">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Trânsito em directo</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togTrafficAlerts" checked>
+            <span>Acidentes, obras e cortes à frente</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togTrafficFlow" checked>
+            <span>Trânsito lento à frente</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Localidades e praias</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togSettlements" checked>
+            <span>Cidades e vilas</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togVillages">
+            <span>Aldeias</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togBeachResorts" checked>
+            <span>Entradas para praias (Bilene, Xai-Xai, Chidenguele, Závora, Guinjata, Tofo e Barra)</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Serviços na estrada</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togPois" checked>
+            <span>Anunciar os próximos serviços</span>
+          </label>
+          <div class="sub-checks">
+            <label class="chip-check"><input type="checkbox" id="catFuel" checked> Combustível</label>
+            <label class="chip-check"><input type="checkbox" id="catHospital" checked> Saúde</label>
+            <label class="chip-check"><input type="checkbox" id="catRepair" checked> Oficinas</label>
+            <label class="chip-check"><input type="checkbox" id="catRest" checked> Descanso</label>
+            <label class="chip-check"><input type="checkbox" id="catRestaurant" checked> Restaurantes</label>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="panel-box">
+        <h3>Trânsito em directo e limites TomTom</h3>
+        <p class="helper-text">
+          A <strong>TomTom</strong> cobre Moçambique e permite 2500 pedidos gratuitos por dia (registo em <code>developer.tomtom.com</code>). A <strong>HERE</strong> permite 5000 por mês.
+          A chave fica guardada neste dispositivo. Com um destes serviços ligado, a zona onde circula é enviada ao fornecedor para obter o trânsito.
+        </p>
+        <form class="form-grid" autocomplete="off" onsubmit="return false">
+          <label class="field">
+            <span>Serviço de trânsito</span>
+            <select id="trafficProviderSelect">
+              <option value="none">Nenhum</option>
+              <option value="tomtom">TomTom (plano gratuito)</option>
+              <option value="here">HERE (plano gratuito)</option>
+              <option value="custom">Outra fonte (Open511, GeoJSON ou JSON)</option>
+            </select>
+          </label>
+          <label class="field" id="trafficApiKeyWrap">
+            <span>Chave de acesso (guardada só neste dispositivo)</span>
+            <input type="password" id="trafficApiKeyInput" autocomplete="off" placeholder="Cole a sua chave TomTom ou HERE">
+          </label>
+          <label class="field" id="trafficUrlWrap">
+            <span>Endereço da fonte de trânsito</span>
+            <input type="url" id="trafficUrlInput" placeholder="https://…">
+          </label>
+          <label class="field">
+            <span>Considerar desactualizado após (minutos)</span>
+            <input type="number" id="trafficStaleInput" min="1" max="120" value="15">
+          </label>
+        </form>
+        <div class="progress-wrap" id="enrichProgressWrap" hidden>
+          <progress id="enrichProgressBar" max="100" value="0"></progress>
+          <p id="enrichProgressText" class="helper-text"></p>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="refreshTrafficBtn" class="btn-secondary btn-sm">Testar e actualizar trânsito</button>
+          <button type="button" id="enrichTomTomSpeedBtn" class="btn-primary btn-sm">Obter limites TomTom</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Ecrã e energia</h3>
+        <div class="form-grid">
+          <label class="field">
+            <span>Tema</span>
+            <select id="themeSelect">
+              <option value="auto">Automático</option>
+              <option value="light">Dia</option>
+              <option value="dark">Noite</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Precisão mínima do GPS (metros)</span>
+            <input type="number" id="maxAccInput" min="15" max="150" step="5" value="50">
+          </label>
+        </div>
+        <label class="switch-row">
+          <span>Manter o ecrã ligado durante a viagem</span>
+          <input type="checkbox" switch id="togWakeLock" checked>
+        </label>
+        <p class="helper-text">
+          Evita que o navegador pare o GPS e a voz, mas gasta mais bateria. Em viagens longas, use o carregador do carro.
+        </p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 3: SIMULATOR & ACCEPTANCE TESTS -->
+  <dialog id="simDialog" class="modal" aria-labelledby="simDialogTitle">
+    <div class="modal-header">
+      <h2 id="simDialogTitle">Simulação e testes</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Fechar</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Simular um percurso</h3>
+        <p class="helper-text">
+          Percorre a rota com posições simuladas, para experimentar os avisos com o carro parado.
+        </p>
+        <label class="field">
+          <span>Ritmo</span>
+          <select id="simSpeedSelect">
+            <option value="1200">Normal</option>
+            <option value="650" selected>Rápido</option>
+            <option value="250">Muito rápido</option>
+          </select>
+        </label>
+        <div id="simTracksList" class="sim-list"></div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Testes de trânsito e armazenamento</h3>
+        <p class="helper-text">Experimente incidentes à frente, dados desactualizados e falta de espaço, sem conduzir.</p>
+        <div class="row-actions">
+          <button type="button" id="simLiveTrafficBtn" class="btn-secondary btn-sm">Simular trânsito à frente</button>
+          <button type="button" id="simStaleTrafficBtn" class="btn-secondary btn-sm">Simular dados com 25 min</button>
+          <button type="button" id="simQuotaFailBtn" class="btn-secondary btn-sm">Testar falta de espaço</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 4: TRIP LOGS & PRIVACY -->
+  <dialog id="privacyDialog" class="modal" aria-labelledby="privacyDialogTitle">
+    <div class="modal-header">
+      <h2 id="privacyDialogTitle">Histórico e privacidade</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Fechar</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Privacidade da localização</h3>
+        <p class="helper-text">
+          O histórico de viagens fica apenas neste dispositivo. A localização só sai dele nestes casos:
+          com <strong>TomTom</strong> ou <strong>HERE</strong> ligados, a zona e um ponto da rota à sua frente são enviados ao fornecedor a cada poucos minutos;
+          ao <strong>descarregar um corredor</strong>, a partida e o destino são enviados à OSRM e a zona da rota ao Overpass;
+          ao <strong>obter limites TomTom</strong>, a rota guardada é enviada à TomTom.
+        </p>
+        <p id="gpsStatsText" class="stat-line">0 posições GPS guardadas.</p>
+        <div class="row-actions">
+          <button type="button" id="exportJsonBtn" class="btn-secondary btn-sm">Exportar JSON</button>
+          <button type="button" id="exportGpxBtn" class="btn-secondary btn-sm">Exportar GPX</button>
+          <button type="button" id="deleteHistoryBtn" class="btn-danger btn-sm">Eliminar histórico GPS</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Viagens registadas</h3>
+        <ul id="tripsList" class="trips-list">
+          <li class="helper-text">Ainda sem viagens registadas.</li>
+        </ul>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
 </html>
