@@ -669,12 +669,13 @@ class RoadCompanionApp {
     const novice = bpCtx != null ? Boolean(bpCtx.noviceDriver) : Boolean(this.settings.noviceDriver);
     const inside = bpCtx?.legalInsideKmh ?? cat.insideKmh;
     const outside = bpCtx?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
+    const approx = bpCtx?.approxLocationSpeedKmh ?? outside;
     const seg = bpCtx?.matchedCorridorSegment || null;
     const voiceMode = (bpCtx?.allowUnvalidatedNumericVoice ?? this.settings.allowUnvalidatedNumericVoice)
-      ? 'Voz numérica OSM activa'
-      : 'V3.0: voz não numérica (por validar)';
+      ? `Vel. aprox. local: ~${approx} km/h`
+      : 'V3.0: voz não numérica';
 
-    let text = `Art. 33 (V3.0): ${inside} dentro / ${outside} fora${novice ? ' (<1 ano máx. 90)' : ''} · ${voiceMode}`;
+    let text = `${voiceMode} · Art. 33: ${inside} dentro / ${outside} fora${novice ? ' (<1 ano máx. 90)' : ''}`;
     if (seg) {
       const osmVal = seg.osm_maxspeed_kmh != null ? `${seg.osm_maxspeed_kmh} km/h OSM` : 'sem valor OSM';
       text += ` · ${seg.road_id} way ${seg.osm_way_id} (${seg.direction}, ${osmVal}${seg.nearby_zone ? `, ${seg.nearby_zone}` : ''})`;
@@ -1262,8 +1263,9 @@ class RoadCompanionApp {
           ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} m`
           : `${upcomingSettlement.edgeAheadKm.toFixed(1)} km`;
       const etaStr = formatEtaSpeech(upcomingSettlement.edgeAheadKm, position.speedKmh, isPt);
-      $('earlyWarningBadge').textContent = 'LOCALIDADE';
-      $('earlyWarningText').textContent = `Atenção, aproximação de localidade: ${upcomingSettlement.settlement.name} (${distStr}, ${etaStr}). Respeite a sinalização.`;
+      const townApprox = snap.blueprintContext?.legalInsideKmh ?? 60;
+      $('earlyWarningBadge').textContent = `LOCALIDADE · ~${townApprox}`;
+      $('earlyWarningText').textContent = `Atenção, aproximação de localidade: ${upcomingSettlement.settlement.name} (${distStr}, ${etaStr}) · Vel. aprox. ${townApprox} km/h. Respeite a sinalização.`;
       earlyStrip.hidden = false;
     } else if (this.settings.beachResortAlerts && nextBeach && nextBeach.distanceAheadKm <= 2.5) {
       const distStr =
@@ -1478,10 +1480,15 @@ class RoadCompanionApp {
         ? `Velocidade ${speedKmh} quilómetros por hora.`
         : `Speed ${speedKmh} kilometres per hour.`);
     }
+    const approxKmh = s.blueprintContext?.approxLocationSpeedKmh ?? s.mappedLimitKmh ?? 60;
     if (s.mappedLimitKmh != null) {
-      parts.push(isPt ? `Limite mapeado ${s.mappedLimitKmh}.` : `Mapped limit ${s.mappedLimitKmh}.`);
+      parts.push(isPt
+        ? `Velocidade aproximada nesta localização: cerca de ${approxKmh} quilómetros por hora. Respeite a sinalização.`
+        : `Approximate speed at this location: about ${approxKmh} kilometres per hour. Follow road signs.`);
     } else {
-      parts.push(isPt ? 'Limite de velocidade mapeado desconhecido.' : 'Mapped speed limit unknown.');
+      parts.push(isPt
+        ? `Limite exacto não mapeado. Velocidade aproximada nesta localização: cerca de ${approxKmh} quilómetros por hora. Respeite a sinalização.`
+        : `Exact limit unmapped. Approximate speed at this location: about ${approxKmh} kilometres per hour. Follow road signs.`);
     }
     if (s.currentSettlement) {
       parts.push(isPt ? `Dentro de ${s.currentSettlement.name}.` : `Inside ${s.currentSettlement.name}.`);
