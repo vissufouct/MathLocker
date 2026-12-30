@@ -15,10 +15,11 @@ import {
   findUpcomingSpeedChange,
   findUpcomingSettlementApproach,
   findUpcomingCautionZone,
+  findUpcomingBeachEntrances,
 } from './geo.js';
 
 export const DEFAULT_SETTINGS = {
-  language: 'en-GB',
+  language: 'pt-PT',
   voiceURI: '',
   volume: 1.0,
   rate: 1.0,
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   speedingToleranceKmh: 5,
   settlementAlerts: true,
   includeVillages: false,
+  beachResortAlerts: true,
   poiAlerts: true,
   poiCategories: {
     fuel: true,
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS = {
     repair: true,
   },
   trafficAlerts: true,
+  trafficFlowAlerts: true,
   etaUpdates: false,
   storageLimitMb: 50,
   trafficProvider: 'none', // 'none' | 'tomtom' | 'here' | 'custom'
@@ -59,6 +62,35 @@ export const POI_CATEGORY_LABELS = {
   hospital: 'Hospital / clinic',
   repair: 'Vehicle repair',
 };
+
+export const POI_CATEGORY_LABELS_PT = {
+  fuel: 'Bomba de combustível',
+  restaurant: 'Restaurante',
+  rest_stop: 'Área de descanso',
+  hospital: 'Hospital ou centro de saúde',
+  repair: 'Oficina automóvel',
+};
+
+const CAUTION_LABELS_PT = {
+  toll: 'Portagem',
+  speed_bump: 'Lomba redutora de velocidade',
+  speed_camera: 'Radar mapeado',
+  school: 'Zona escolar junto à estrada',
+  signals: 'Semáforos',
+};
+
+export function isPortugueseLang(lang) {
+  return String(lang || 'pt-PT').toLowerCase().startsWith('pt');
+}
+
+function formatDistSpeech(meters, km, isPt) {
+  if (meters < 1000) {
+    const rounded = Math.max(50, Math.round(meters / 50) * 50);
+    return isPt ? `${rounded} metros` : `${rounded} metres`;
+  }
+  const kmStr = isPt ? km.toFixed(1).replace('.', ',') : km.toFixed(1);
+  return isPt ? `${kmStr} quilómetros` : `${kmStr} kilometres`;
+}
 
 export class RoadEngine {
   constructor(options = {}) {
@@ -127,6 +159,7 @@ export class RoadEngine {
     this.announcedEarlySpeedAt = new Map();
     this.announcedTownApproachAt = new Map();
     this.announcedCautionAt = new Map();
+    this.announcedBeachAt = new Map();
 
     // Generic alert dedup map (dedupKey -> timestamp)
     this.alertCooldowns = new Map();
@@ -213,6 +246,8 @@ export class RoadEngine {
       ? matchPointToRoute(lat, lon, this.pack.routePoints, this.pack.cumDistKm)
       : { onRoute: false, reason: 'no-corridor-pack' };
 
+    const isPt = isPortugueseLang(this.settings.language);
+
     // 4. Mapped speed limit matching (NEVER infer unknown legal limits)
     let roadMatch = { matched: false, reason: 'no-corridor-pack' };
     let mappedLimitKmh = null;
@@ -261,8 +296,12 @@ export class RoadEngine {
                 category: 'speed_limit',
                 priority: 2,
                 dedupKey,
-                shortLabel: `Mapped limit ${candidateLimit} km/h`,
-                text: `Mapped speed limit ${candidateLimit} kilometres per hour. Follow posted road signs.`,
+                shortLabel: isPt
+                  ? `Limite mapeado ${candidateLimit} km/h`
+                  : `Mapped limit ${candidateLimit} km/h`,
+                text: isPt
+                  ? `Limite de velocidade mapeado: ${candidateLimit} quilómetros por hora. Respeite os sinais na estrada.`
+                  : `Mapped speed limit ${candidateLimit} kilometres per hour. Follow posted road signs.`,
                 timestamp: now,
                 meta: { limitKmh: candidateLimit, road: matchedRoadName },
               });
@@ -277,7 +316,6 @@ export class RoadEngine {
           mappedLimitKmh = this.confirmedLimitKmh;
           limitStatus = 'mapped';
         } else {
-          // Candidate not yet confirmed — display Unknown rather than premature guess
           limitStatus = 'unknown';
         }
       } else {
@@ -297,8 +335,10 @@ export class RoadEngine {
                   category: 'speed_limit',
                   priority: 3,
                   dedupKey,
-                  shortLabel: 'Speed limit unknown',
-                  text: 'Mapped speed limit is now unknown. Follow posted road signs.',
+                  shortLabel: isPt ? 'Limite desconhecido' : 'Speed limit unknown',
+                  text: isPt
+                    ? 'Limite de velocidade mapeado desconhecido nesta zona. Respeite a sinalização local.'
+                    : 'Mapped speed limit is now unknown. Follow posted road signs.',
                   timestamp: now,
                 });
               }
@@ -307,7 +347,6 @@ export class RoadEngine {
           mappedLimitKmh = null;
           limitStatus = 'unknown';
         } else {
-          // Single-fix brief gap: hold confirmed limit for 1 fix before dropping to unknown
           mappedLimitKmh = this.confirmedLimitKmh;
           limitStatus = 'mapped';
         }
@@ -334,8 +373,12 @@ export class RoadEngine {
               category: 'speeding',
               priority: 1,
               dedupKey: `speeding:${mappedLimitKmh}`,
-              shortLabel: `Speed ${speedKmh} in ${mappedLimitKmh} zone`,
-              text: `Speed ${speedKmh} kilometres per hour. Mapped limit is ${mappedLimitKmh}.`,
+              shortLabel: isPt
+                ? `Velocidade ${speedKmh} em zona de ${mappedLimitKmh}`
+                : `Speed ${speedKmh} in ${mappedLimitKmh} zone`,
+              text: isPt
+                ? `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite mapeado é de ${mappedLimitKmh}.`
+                : `Speed ${speedKmh} kilometres per hour. Mapped limit is ${mappedLimitKmh}.`,
               timestamp: now,
               meta: { speedKmh, limitKmh: mappedLimitKmh },
             });
@@ -379,9 +422,8 @@ export class RoadEngine {
 
         if (!isInside && dM <= enterR) {
           this.insideSettlements.add(s.id);
-          const lastAnn = this.lastSettlementAnnouncedAt.get(s.id) ?? 0;
-          // 15 minute re-entry cooldown per settlement
-          if (this.settings.settlementAlerts && now - lastAnn >= 15 * 60 * 1000) {
+          const lastAnn = this.lastSettlementAnnouncedAt.get(s.id);
+          if (this.settings.settlementAlerts && (lastAnn == null || now - lastAnn >= 15 * 60 * 1000)) {
             this.lastSettlementAnnouncedAt.set(s.id, now);
             const placeLabel = s.placeType === 'city'
               ? 'city'
@@ -394,8 +436,8 @@ export class RoadEngine {
               category: 'settlement',
               priority: 2,
               dedupKey: `settlement:${s.id}`,
-              shortLabel: `Entering ${s.name}`,
-              text: `Entering ${s.name}${districtNote}.`,
+              shortLabel: isPt ? `A entrar em ${s.name}` : `Entering ${s.name}`,
+              text: isPt ? `A entrar em ${s.name}${districtNote}.` : `Entering ${s.name}${districtNote}.`,
               timestamp: now,
               meta: { settlement: s, placeLabel },
             });
@@ -451,33 +493,34 @@ export class RoadEngine {
       servicesDisclosure = 'No mapped services in enabled categories within 65 km ahead.';
     }
 
-    // Announce approaching service ahead (within 0.3..3.0 km ahead, once per 30 min per POI)
+    // Announce approaching service ahead (within 0.2..3.5 km ahead, once per 30 min per POI)
     if (this.settings.poiAlerts && gpsQuality !== 'poor' && nextServices.length > 0) {
       for (const poi of nextServices) {
         const triggerKm = poi.category === 'restaurant' ? 2.0 : 3.5;
         if (poi.distanceAheadKm >= 0.2 && poi.distanceAheadKm <= triggerKm) {
-          const lastPoiAnn = this.announcedPoiAt.get(poi.id) ?? 0;
-          if (now - lastPoiAnn >= 30 * 60 * 1000) {
+          const lastPoiAnn = this.announcedPoiAt.get(poi.id);
+          if (lastPoiAnn == null || now - lastPoiAnn >= 30 * 60 * 1000) {
             this.announcedPoiAt.set(poi.id, now);
-            const catLabel = POI_CATEGORY_LABELS[poi.category] || 'Service';
-            const distText =
-              poi.distanceAheadKm < 1
-                ? `${Math.round(poi.distanceAheadKm * 1000)} metres`
-                : `${poi.distanceAheadKm.toFixed(1)} kilometres`;
-            const hoursNote = poi.openingHoursVerified
-              ? `Listed hours: ${poi.openingHours}.`
-              : 'Opening hours unverified.';
+            const catLabel = isPt
+              ? (POI_CATEGORY_LABELS_PT[poi.category] || 'Serviço')
+              : (POI_CATEGORY_LABELS[poi.category] || 'Service');
+            const distText = formatDistSpeech(poi.distanceAheadKm * 1000, poi.distanceAheadKm, isPt);
+            const hoursNote = isPt
+              ? (poi.openingHoursVerified ? `Horário indicado: ${poi.openingHours}.` : 'Horário de funcionamento não confirmado.')
+              : (poi.openingHoursVerified ? `Listed hours: ${poi.openingHours}.` : 'Opening hours unverified.');
             alerts.push({
               id: `al-${now}-poi-${poi.id}`,
               category: 'poi',
               priority: 3,
               dedupKey: `poi:${poi.id}`,
               shortLabel: `${catLabel}: ${poi.name} (${poi.distanceAheadKm.toFixed(1)} km)`,
-              text: `${catLabel} ahead in ${distText}: ${poi.name}. ${hoursNote}`,
+              text: isPt
+                ? `${catLabel} a ${distText}: ${poi.name}. ${hoursNote}`
+                : `${catLabel} ahead in ${distText}: ${poi.name}. ${hoursNote}`,
               timestamp: now,
               meta: { poi },
             });
-            break; // At most one POI announcement per fix to avoid chatter
+            break;
           }
         }
       }
@@ -491,7 +534,6 @@ export class RoadEngine {
 
     if (routeMatch.onRoute && gpsQuality !== 'poor') {
       const baseLookaheadM = Math.max(350, Math.min(1800, Number(this.settings.earlyWarningMeters ?? 800)));
-      // Scale lookahead up slightly at highway speeds so driver has ~30-40s calm advance notice
       const effectiveLookaheadKm =
         speedKmh != null && speedKmh >= 85
           ? Math.max(baseLookaheadM / 1000, 1.2)
@@ -506,21 +548,25 @@ export class RoadEngine {
 
       if (this.settings.earlySpeedWarning && upcomingSpeedChange) {
         const key = `${upcomingSpeedChange.segment.id}:${upcomingSpeedChange.maxSpeedKmh}`;
-        const lastWarn = this.announcedEarlySpeedAt.get(key) ?? 0;
-        if (now - lastWarn >= 10 * 60 * 1000) {
+        const lastWarn = this.announcedEarlySpeedAt.get(key);
+        if (lastWarn == null || now - lastWarn >= 10 * 60 * 1000) {
           this.announcedEarlySpeedAt.set(key, now);
-          const distText =
-            upcomingSpeedChange.distanceAheadMeters < 1000
-              ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} metres`
-              : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} kilometres`;
-          const verb = upcomingSpeedChange.isDrop ? 'drops to' : 'is';
+          const distText = formatDistSpeech(
+            upcomingSpeedChange.distanceAheadMeters,
+            upcomingSpeedChange.distanceAheadKm,
+            isPt,
+          );
           alerts.push({
             id: `al-${now}-early-speed`,
             category: 'early_speed',
             priority: 1,
             dedupKey: `early-speed:${upcomingSpeedChange.maxSpeedKmh}`,
-            shortLabel: `Ahead ${distText}: limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
-            text: `Early warning: mapped speed limit ${verb} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}. Watch for road signs.`,
+            shortLabel: isPt
+              ? `À frente (${distText}): limite ${upcomingSpeedChange.maxSpeedKmh} km/h`
+              : `Ahead ${distText}: limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
+            text: isPt
+              ? `Aviso antecipado: limite mapeado ${upcomingSpeedChange.isDrop ? 'baixa para' : 'é de'} ${upcomingSpeedChange.maxSpeedKmh} quilómetros por hora a ${distText}. Atenção aos sinais de trânsito.`
+              : `Early warning: mapped speed limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}. Watch for road signs.`,
             timestamp: now,
             meta: { upcomingSpeedChange },
           });
@@ -536,20 +582,25 @@ export class RoadEngine {
 
       if (this.settings.earlySpeedWarning && this.settings.settlementAlerts && upcomingSettlement) {
         const s = upcomingSettlement.settlement;
-        const lastTownWarn = this.announcedTownApproachAt.get(s.id) ?? 0;
-        if (now - lastTownWarn >= 15 * 60 * 1000) {
+        const lastTownWarn = this.announcedTownApproachAt.get(s.id);
+        if (lastTownWarn == null || now - lastTownWarn >= 15 * 60 * 1000) {
           this.announcedTownApproachAt.set(s.id, now);
-          const distText =
-            upcomingSettlement.edgeAheadMeters < 1000
-              ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} metres`
-              : `${upcomingSettlement.edgeAheadKm.toFixed(1)} kilometres`;
+          const distText = formatDistSpeech(
+            upcomingSettlement.edgeAheadMeters,
+            upcomingSettlement.edgeAheadKm,
+            isPt,
+          );
           alerts.push({
             id: `al-${now}-approach-${s.id}`,
             category: 'early_speed',
             priority: 2,
             dedupKey: `approach-town:${s.id}`,
-            shortLabel: `Approaching ${s.name} (${distText}) — check signs`,
-            text: `Early warning: approaching ${s.name} in ${distText}. Watch for reduced town speed signs.`,
+            shortLabel: isPt
+              ? `Aproximação a ${s.name} (${distText}) — atenção aos sinais`
+              : `Approaching ${s.name} (${distText}) — check signs`,
+            text: isPt
+              ? `Aviso antecipado: aproximação a ${s.name} a ${distText}. Atenção à redução de velocidade e aos sinais.`
+              : `Early warning: approaching ${s.name} in ${distText}. Watch for reduced town speed signs.`,
             timestamp: now,
             meta: { settlement: s, edgeAheadKm: upcomingSettlement.edgeAheadKm },
           });
@@ -563,24 +614,70 @@ export class RoadEngine {
 
       if (this.settings.cautionZoneAlerts && upcomingCaution) {
         const z = upcomingCaution.zone;
-        const lastHaz = this.announcedCautionAt.get(z.id) ?? 0;
-        if (now - lastHaz >= 15 * 60 * 1000) {
+        const lastHaz = this.announcedCautionAt.get(z.id);
+        if (lastHaz == null || now - lastHaz >= 15 * 60 * 1000) {
           this.announcedCautionAt.set(z.id, now);
-          const distText =
-            upcomingCaution.distanceAheadMeters < 1000
-              ? `${Math.round(upcomingCaution.distanceAheadMeters / 50) * 50} metres`
-              : `${upcomingCaution.distanceAheadKm.toFixed(1)} kilometres`;
+          const distText = formatDistSpeech(
+            upcomingCaution.distanceAheadMeters,
+            upcomingCaution.distanceAheadKm,
+            isPt,
+          );
+          const labelPt = CAUTION_LABELS_PT[z.type] || z.label;
           alerts.push({
             id: `al-${now}-caution-${z.id}`,
             category: 'caution',
             priority: 2,
             dedupKey: `caution:${z.id}`,
-            shortLabel: `${z.label} in ${distText}`,
-            text: `Caution ahead in ${distText}: ${z.label}. Watch for signs and traffic.`,
+            shortLabel: isPt ? `${labelPt} a ${distText}` : `${z.label} in ${distText}`,
+            text: isPt
+              ? `Atenção a ${distText}: ${labelPt}. Verifique os sinais e o trânsito.`
+              : `Caution ahead in ${distText}: ${z.label}. Watch for signs and traffic.`,
             timestamp: now,
             meta: { zone: z, distanceAheadKm: upcomingCaution.distanceAheadKm },
           });
         }
+      }
+    }
+
+    // 7c. Well-known Beaches & Resorts Entrances / Turnoffs Ahead
+    const upcomingBeachEntrances = this.pack?.beachEntrances?.length
+      ? findUpcomingBeachEntrances(position, routeMatch, this.pack.beachEntrances, this.destination, {
+          maxAheadKm: 120,
+        })
+      : [];
+    const nextBeachEntrance = upcomingBeachEntrances[0] ?? null;
+
+    if (
+      this.settings.beachResortAlerts &&
+      gpsQuality !== 'poor' &&
+      nextBeachEntrance &&
+      nextBeachEntrance.distanceAheadKm >= 0 &&
+      nextBeachEntrance.distanceAheadKm <= 2.5
+    ) {
+      const lastBeachAnn = this.announcedBeachAt.get(nextBeachEntrance.id);
+      if (lastBeachAnn == null || now - lastBeachAnn >= 30 * 60 * 1000) {
+        this.announcedBeachAt.set(nextBeachEntrance.id, now);
+        const distPhrase =
+          nextBeachEntrance.distanceAheadMeters < 100
+            ? (isPt ? 'agora' : 'now')
+            : isPt
+              ? `a ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, true)}`
+              : `in ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, false)}`;
+        const hint = nextBeachEntrance.junctionHint ? ` ${nextBeachEntrance.junctionHint}.` : '';
+        alerts.push({
+          id: `al-${now}-beach-${nextBeachEntrance.id}`,
+          category: 'beach_resort',
+          priority: 2,
+          dedupKey: `beach:${nextBeachEntrance.id}`,
+          shortLabel: isPt
+            ? `Entrada praia/estância (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`
+            : `Beach/Resort turnoff (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`,
+          text: isPt
+            ? `Entrada para praia e estâncias ${distPhrase}: ${nextBeachEntrance.name}.`
+            : `Beach and resort entrance ${distPhrase}: ${nextBeachEntrance.name}.${hint}`,
+          timestamp: now,
+          meta: { entrance: nextBeachEntrance },
+        });
       }
     }
 
@@ -608,6 +705,8 @@ export class RoadEngine {
       upcomingSpeedChange,
       upcomingSettlement,
       upcomingCaution,
+      nextBeachEntrance,
+      upcomingBeachEntrances: upcomingBeachEntrances.slice(0, 4),
       currentSettlement,
       nearestSettlement,
       nextService,

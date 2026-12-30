@@ -628,3 +628,53 @@ export function computeTrafficQueryWindow(position, routeMatch, pack, destinatio
   };
 }
 
+/**
+ * Ranks well-known beach and resort turnoffs/entrances AHEAD along the route.
+ * Excludes entrances already passed behind the vehicle.
+ */
+export function findUpcomingBeachEntrances(position, routeMatch, beachEntrances, destination, options = {}) {
+  const maxAheadKm = options.maxAheadKm ?? 120;
+  if (!beachEntrances?.length) return [];
+
+  const { lat, lon, headingDeg, speedKmh } = position;
+  const refBearing =
+    headingDeg != null && Number.isFinite(headingDeg) && (speedKmh ?? 0) >= 8
+      ? headingDeg
+      : destination
+        ? initialBearingDeg(lat, lon, destination.lat, destination.lon)
+        : null;
+
+  const upcoming = [];
+
+  for (const ent of beachEntrances) {
+    const straightKm = haversineMeters(lat, lon, ent.lat, ent.lon) / 1000;
+
+    if (routeMatch?.onRoute && ent.routeKm != null) {
+      const aheadKm = ent.routeKm - routeMatch.routeKm;
+      if (aheadKm < -0.3 || aheadKm > maxAheadKm) continue;
+      upcoming.push({
+        ...ent,
+        distanceAheadKm: Number(Math.max(0, aheadKm).toFixed(1)),
+        distanceAheadMeters: Math.round(Math.max(0, aheadKm) * 1000),
+        distanceBasis: 'route',
+      });
+    } else {
+      if (straightKm > maxAheadKm) continue;
+      if (refBearing != null && straightKm > 0.5) {
+        const bearing = initialBearingDeg(lat, lon, ent.lat, ent.lon);
+        if (angleDiffDeg(refBearing, bearing) > 75) continue;
+      }
+      upcoming.push({
+        ...ent,
+        distanceAheadKm: Number(straightKm.toFixed(1)),
+        distanceAheadMeters: Math.round(straightKm * 1000),
+        distanceBasis: 'bearing-estimate',
+      });
+    }
+  }
+
+  upcoming.sort((a, b) => a.distanceAheadKm - b.distanceAheadKm);
+  return upcoming;
+}
+
+

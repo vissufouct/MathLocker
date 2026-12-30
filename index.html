@@ -103,11 +103,12 @@
     <section class="context-grid" aria-label="Route context">
       <article class="card" id="settlementCard">
         <div class="card-head">
-          <h2>Settlement</h2>
+          <h2>Settlement &amp; Coast</h2>
           <span id="settlementBadge" class="badge">Standby</span>
         </div>
         <p id="settlementName" class="card-primary">Awaiting position</p>
-        <p id="settlementDetail" class="card-sub">Major towns enabled (villages optional in Voice &amp; Alerts).</p>
+        <p id="settlementDetail" class="card-sub">Major towns &amp; beach turnoffs enabled (configure in Voice &amp; Alerts).</p>
+        <p id="beachEntranceLine" class="coast-sub" hidden></p>
       </article>
 
       <article class="card" id="serviceCard">
@@ -255,13 +256,11 @@
         <p id="voiceDiagText" class="helper-text">Checking installed voices…</p>
         <div class="form-grid">
           <label class="field">
-            <span>Language</span>
+            <span>Voice language (Idioma de voz)</span>
             <select id="langSelect">
-              <option value="en-GB">English (UK)</option>
+              <option value="pt-PT" selected>Português (Portugal) — Padrão</option>
+              <option value="en-GB">English (UK) — Second language</option>
               <option value="en-US">English (US)</option>
-              <option value="pt-MZ">Português (Moçambique / PT)</option>
-              <option value="pt-PT">Português (Portugal)</option>
-              <option value="pt-BR">Português (Brasil)</option>
             </select>
           </label>
           <label class="field">
@@ -285,53 +284,86 @@
       </div>
 
       <div class="panel-box">
-        <h3>Speed Limits &amp; Early Warning Alerts</h3>
-        <div class="switch-list">
-          <label class="switch-row">
-            <span>Early warning before speed drops &amp; towns</span>
-            <input type="checkbox" switch id="togEarlySpeed" checked>
-          </label>
-          <label class="field inline-field">
-            <span>Early warning distance (metres)</span>
-            <input type="number" id="earlyWarnMetersInput" min="350" max="1500" step="50" value="800">
-          </label>
-          <label class="switch-row">
-            <span>Road cautions (tolls, speed bumps, highway schools)</span>
-            <input type="checkbox" switch id="togCautionZones" checked>
-          </label>
-          <label class="switch-row">
-            <span>Mapped speed limit changes</span>
-            <input type="checkbox" switch id="togSpeedLimit" checked>
-          </label>
-          <label class="switch-row">
-            <span>Speeding warning (mapped zones only)</span>
-            <input type="checkbox" switch id="togSpeeding" checked>
-          </label>
-          <label class="field inline-field">
-            <span>Speeding tolerance (+km/h)</span>
-            <input type="number" id="speedingTolInput" min="0" max="20" step="1" value="5">
-          </label>
-          <label class="switch-row">
-            <span>Major towns &amp; districts</span>
-            <input type="checkbox" switch id="togSettlements" checked>
-          </label>
-          <label class="switch-row">
-            <span>Include smaller villages</span>
-            <input type="checkbox" switch id="togVillages">
-          </label>
-          <label class="switch-row">
-            <span>Nearby services ahead along route</span>
-            <input type="checkbox" switch id="togPois" checked>
-          </label>
+        <div class="panel-head-row">
+          <h3>Alert Categories</h3>
+          <div class="row-actions">
+            <button type="button" id="alertsSelectAllBtn" class="btn-ghost btn-sm">All On</button>
+            <button type="button" id="alertsEssentialBtn" class="btn-ghost btn-sm">Essential Only</button>
+          </div>
         </div>
+        <p class="helper-text">Choose which alert categories are spoken and logged while driving.</p>
 
-        <fieldset class="chip-fieldset">
-          <legend>Service types to monitor</legend>
-          <label class="chip-check"><input type="checkbox" id="catFuel" checked> Petrol</label>
-          <label class="chip-check"><input type="checkbox" id="catHospital" checked> Hospital</label>
-          <label class="chip-check"><input type="checkbox" id="catRepair" checked> Repair</label>
-          <label class="chip-check"><input type="checkbox" id="catRest" checked> Rest stop</label>
-          <label class="chip-check"><input type="checkbox" id="catRestaurant" checked> Restaurant</label>
+        <fieldset class="category-fieldset">
+          <legend>Speed &amp; Road Cautions</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togEarlySpeed" checked>
+            <span>Early warnings before speed-limit drops &amp; towns</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togSpeedLimit" checked>
+            <span>Mapped speed limit changes</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togSpeeding" checked>
+            <span>Speeding warnings (mapped zones only)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togCautionZones" checked>
+            <span>Road cautions (tolls, speed bumps, highway schools)</span>
+          </label>
+          <div class="inline-pair">
+            <label class="field">
+              <span>Early warning (metres)</span>
+              <input type="number" id="earlyWarnMetersInput" min="350" max="1500" step="50" value="800">
+            </label>
+            <label class="field">
+              <span>Speeding tolerance (+km/h)</span>
+              <input type="number" id="speedingTolInput" min="0" max="20" step="1" value="5">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Live Traffic &amp; Incidents</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togTrafficAlerts" checked>
+            <span>Located accidents, roadworks &amp; closures ahead</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togTrafficFlow" checked>
+            <span>Live traffic flow slowdowns ahead</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Towns, Beaches &amp; Resorts</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togSettlements" checked>
+            <span>Major towns &amp; districts</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togVillages">
+            <span>Smaller villages</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togBeachResorts" checked>
+            <span>Entrances to well-known beaches &amp; resorts (Bilene, Xai-Xai, Chidenguele, Závora, Guinjata, Tofo &amp; Barra)</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="category-fieldset">
+          <legend>Roadside Services Ahead</legend>
+          <label class="check-row">
+            <input type="checkbox" id="togPois" checked>
+            <span>Announce upcoming services ahead along route</span>
+          </label>
+          <div class="sub-checks">
+            <label class="chip-check"><input type="checkbox" id="catFuel" checked> Petrol stations</label>
+            <label class="chip-check"><input type="checkbox" id="catHospital" checked> Hospitals &amp; clinics</label>
+            <label class="chip-check"><input type="checkbox" id="catRepair" checked> Vehicle repair</label>
+            <label class="chip-check"><input type="checkbox" id="catRest" checked> Rest stops</label>
+            <label class="chip-check"><input type="checkbox" id="catRestaurant" checked> Restaurants</label>
+          </div>
         </fieldset>
       </div>
 

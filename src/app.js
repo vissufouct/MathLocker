@@ -3,7 +3,13 @@
  * Offline-first hands-free driving assistant for Mozambique (initial corridor: Maxixe, Inhambane Province).
  */
 
-import { RoadEngine, DEFAULT_SETTINGS, POI_CATEGORY_LABELS } from './road-engine.js';
+import {
+  RoadEngine,
+  DEFAULT_SETTINGS,
+  POI_CATEGORY_LABELS,
+  POI_CATEGORY_LABELS_PT,
+  isPortugueseLang,
+} from './road-engine.js';
 import { CompanionStorage, buildGpxExport, isQuotaError } from './storage.js';
 import { SpeechController } from './speech.js';
 import { TrafficManager } from './traffic.js';
@@ -284,8 +290,11 @@ class RoadCompanionApp {
       ['togCautionZones', 'cautionZoneAlerts'],
       ['togSpeedLimit', 'speedLimitAlerts'],
       ['togSpeeding', 'speedingAlerts'],
+      ['togTrafficAlerts', 'trafficAlerts'],
+      ['togTrafficFlow', 'trafficFlowAlerts'],
       ['togSettlements', 'settlementAlerts'],
       ['togVillages', 'includeVillages'],
+      ['togBeachResorts', 'beachResortAlerts'],
       ['togPois', 'poiAlerts'],
       ['togWakeLock', 'wakeLockEnabled'],
     ];
@@ -296,6 +305,44 @@ class RoadCompanionApp {
         this.saveSettings();
       });
     }
+
+    $('alertsSelectAllBtn').addEventListener('click', () => {
+      Object.assign(this.settings, {
+        earlySpeedWarning: true,
+        speedLimitAlerts: true,
+        speedingAlerts: true,
+        cautionZoneAlerts: true,
+        trafficAlerts: true,
+        trafficFlowAlerts: true,
+        settlementAlerts: true,
+        includeVillages: true,
+        beachResortAlerts: true,
+        poiAlerts: true,
+        poiCategories: { fuel: true, hospital: true, repair: true, rest_stop: true, restaurant: true },
+      });
+      this.applySettingsToSystems();
+      this.syncSettingsForm();
+      this.saveSettings();
+    });
+
+    $('alertsEssentialBtn').addEventListener('click', () => {
+      Object.assign(this.settings, {
+        earlySpeedWarning: true,
+        speedLimitAlerts: true,
+        speedingAlerts: true,
+        cautionZoneAlerts: true,
+        trafficAlerts: true,
+        trafficFlowAlerts: true,
+        settlementAlerts: true,
+        includeVillages: false,
+        beachResortAlerts: true,
+        poiAlerts: true,
+        poiCategories: { fuel: true, hospital: true, repair: true, rest_stop: false, restaurant: false },
+      });
+      this.applySettingsToSystems();
+      this.syncSettingsForm();
+      this.saveSettings();
+    });
 
     $('earlyWarnMetersInput').addEventListener('change', e => {
       this.settings.earlyWarningMeters = Math.max(350, Math.min(1500, Number(e.target.value) || 800));
@@ -530,6 +577,7 @@ class RoadCompanionApp {
       feedUrl: this.settings.trafficFeedUrl,
       staleMinutes: this.settings.trafficStaleMinutes,
       language: this.settings.language,
+      flowAlertsEnabled: this.settings.trafficFlowAlerts,
     });
     this.updateTrafficProviderFields();
     this.updateMuteButton();
@@ -547,8 +595,11 @@ class RoadCompanionApp {
     $('togSpeedLimit').checked = Boolean(this.settings.speedLimitAlerts);
     $('togSpeeding').checked = Boolean(this.settings.speedingAlerts);
     $('speedingTolInput').value = String(this.settings.speedingToleranceKmh);
+    $('togTrafficAlerts').checked = Boolean(this.settings.trafficAlerts);
+    $('togTrafficFlow').checked = Boolean(this.settings.trafficFlowAlerts);
     $('togSettlements').checked = Boolean(this.settings.settlementAlerts);
     $('togVillages').checked = Boolean(this.settings.includeVillages);
+    $('togBeachResorts').checked = Boolean(this.settings.beachResortAlerts);
     $('togPois').checked = Boolean(this.settings.poiAlerts);
     $('catFuel').checked = Boolean(this.settings.poiCategories.fuel);
     $('catHospital').checked = Boolean(this.settings.poiCategories.hospital);
@@ -585,11 +636,11 @@ class RoadCompanionApp {
     const activePackId = await this.storage.getKV('activePackId', null).catch(() => null);
     let chosen = packs.find(p => p.id === activePackId) || packs[0] || null;
 
-    // Seed or auto-upgrade bundled v1.0.0 baseline pack to v1.1.0 (preserving TomTom +tt enrichment)
+    // Seed or auto-upgrade bundled v1.0.0/v1.1.0 baseline pack to v1.2.0 (preserving TomTom +tt enrichment)
+    const isBundledId =
+      chosen && (chosen.id === 'mozambique-en1-maxixe-v1' || chosen.id === 'mozambique-en1-maputo-maxixe-v1');
     const needsSeedOrUpgrade =
-      !chosen ||
-      (chosen.id === 'mozambique-en1-maxixe-v1' && chosen.version === '1.0.0') ||
-      (chosen.id === 'mozambique-en1-maputo-maxixe-v1' && chosen.version === '1.0.0');
+      !chosen || (isBundledId && (chosen.version === '1.0.0' || chosen.version === '1.1.0'));
 
     if (needsSeedOrUpgrade) {
       try {
@@ -815,8 +866,11 @@ class RoadCompanionApp {
       },
     );
 
+    const isPt = isPortugueseLang(this.settings.language);
     this.speech.enqueue({
-      text: `Trip started to ${this.currentTrip.destinationName}. Road signs always take precedence.`,
+      text: isPt
+        ? `Viagem iniciada para ${this.currentTrip.destinationName}. Os sinais de trânsito têm sempre prioridade.`
+        : `Trip started to ${this.currentTrip.destinationName}. Road signs always take precedence.`,
       priority: 2,
       dedupKey: `trip-start-${this.currentTrip.id}`,
       force: true,
@@ -842,7 +896,13 @@ class RoadCompanionApp {
     $('tripStatusText').textContent = 'Trip stopped';
     $('gpsAccPill').textContent = 'GPS off';
     $('gpsAccPill').dataset.state = 'idle';
-    this.speech.enqueue({ text: 'Trip stopped.', priority: 2, dedupKey: `trip-stop-${Date.now()}`, force: true });
+    const isPt = isPortugueseLang(this.settings.language);
+    this.speech.enqueue({
+      text: isPt ? 'Viagem terminada.' : 'Trip stopped.',
+      priority: 2,
+      dedupKey: `trip-stop-${Date.now()}`,
+      force: true,
+    });
   }
 
   handleGeolocationError(err) {
@@ -994,8 +1054,9 @@ class RoadCompanionApp {
             : 'Limit not mapped here — follow road signs';
     }
 
-    // Early Warning Lookahead Strip (calm advance notice before speed drops, towns, or cautions)
+    // Early Warning Lookahead Strip (calm advance notice before speed drops, towns, cautions, or beach turnoffs)
     const earlyStrip = $('earlyWarningStrip');
+    const nextBeach = snap.nextBeachEntrance;
     if (upcomingSpeedChange) {
       const distStr =
         upcomingSpeedChange.distanceAheadMeters < 1000
@@ -1023,11 +1084,19 @@ class RoadCompanionApp {
       $('earlyWarningBadge').textContent = 'TOWN AHEAD';
       $('earlyWarningText').textContent = `Approaching ${upcomingSettlement.settlement.name} in ${distStr} — watch for reduced town speed signs.`;
       earlyStrip.hidden = false;
+    } else if (this.settings.beachResortAlerts && nextBeach && nextBeach.distanceAheadKm <= 2.5) {
+      const distStr =
+        nextBeach.distanceAheadKm < 1
+          ? `${Math.round(nextBeach.distanceAheadMeters / 50) * 50} m`
+          : `${nextBeach.distanceAheadKm.toFixed(1)} km`;
+      $('earlyWarningBadge').textContent = 'BEACH TURNOFF';
+      $('earlyWarningText').textContent = `${nextBeach.name} in ${distStr}${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''}.`;
+      earlyStrip.hidden = false;
     } else {
       earlyStrip.hidden = true;
     }
 
-    // Settlement
+    // Settlement & Next Beach / Resort Entrance
     const settle = snap.currentSettlement || snap.nearestSettlement;
     if (settle) {
       $('settlementName').textContent = settle.name;
@@ -1041,6 +1110,14 @@ class RoadCompanionApp {
       $('settlementName').textContent = 'No mapped settlement nearby';
       $('settlementBadge').textContent = 'Unmapped';
       $('settlementDetail').textContent = 'Download a corridor pack covering your current area.';
+    }
+
+    const beachEl = $('beachEntranceLine');
+    if (nextBeach && this.settings.beachResortAlerts) {
+      beachEl.textContent = `Next beach/resort entrance: ${nextBeach.shortName || nextBeach.name} (${nextBeach.distanceAheadKm} km ahead · ${nextBeach.junctionHint})`;
+      beachEl.hidden = false;
+    } else {
+      beachEl.hidden = true;
     }
 
     // Next Service Ahead
@@ -1125,10 +1202,17 @@ class RoadCompanionApp {
 
   handleNewTrafficIncidents(items, state) {
     if (!this.settings.trafficAlerts || !items.length) return;
+    const isPt = isPortugueseLang(this.settings.language);
     const top = items[0];
-    const prefix = state.isLive ? 'Live traffic ahead' : 'Cached traffic report';
-    const distPart = top.distanceAheadKm != null ? ` in ${top.distanceAheadKm} kilometres` : '';
-    const delayPart = top.delayMinutes ? `, delay about ${top.delayMinutes} minutes` : '';
+    const prefix = isPt
+      ? (state.isLive ? 'Trânsito à frente' : 'Registo de trânsito em cache')
+      : (state.isLive ? 'Live traffic ahead' : 'Cached traffic report');
+    const distPart = top.distanceAheadKm != null
+      ? (isPt ? ` a ${top.distanceAheadKm} quilómetros` : ` in ${top.distanceAheadKm} kilometres`)
+      : '';
+    const delayPart = top.delayMinutes
+      ? (isPt ? `, atraso de cerca de ${top.delayMinutes} minutos` : `, delay about ${top.delayMinutes} minutes`)
+      : '';
     const alert = {
       id: `al-traffic-${Date.now()}`,
       category: 'traffic',
@@ -1184,9 +1268,12 @@ class RoadCompanionApp {
   }
 
   speakCurrentStatus() {
+    const isPt = isPortugueseLang(this.settings.language);
     if (!this.lastSnapshot) {
       this.speech.enqueue({
-        text: 'No GPS position yet. Tap Start Trip or run a parked simulation.',
+        text: isPt
+          ? 'Ainda sem posição GPS. Toque em Iniciar Viagem ou execute uma simulação estacionado.'
+          : 'No GPS position yet. Tap Start Trip or run a parked simulation.',
         priority: 1,
         dedupKey: `status-${Date.now()}`,
         force: true,
@@ -1195,17 +1282,40 @@ class RoadCompanionApp {
     }
     const s = this.lastSnapshot;
     const parts = [];
-    if (s.position.speedKmh != null) parts.push(`Speed ${s.position.speedKmh} kilometres per hour.`);
-    if (s.mappedLimitKmh != null) parts.push(`Mapped limit ${s.mappedLimitKmh}.`);
-    else parts.push('Mapped speed limit unknown.');
-    if (s.currentSettlement) parts.push(`Inside ${s.currentSettlement.name}.`);
-    else if (s.nearestSettlement) parts.push(`Nearest town ${s.nearestSettlement.name}, ${s.nearestSettlement.distanceKm} kilometres.`);
+    if (s.position.speedKmh != null) {
+      parts.push(isPt
+        ? `Velocidade ${s.position.speedKmh} quilómetros por hora.`
+        : `Speed ${s.position.speedKmh} kilometres per hour.`);
+    }
+    if (s.mappedLimitKmh != null) {
+      parts.push(isPt ? `Limite mapeado ${s.mappedLimitKmh}.` : `Mapped limit ${s.mappedLimitKmh}.`);
+    } else {
+      parts.push(isPt ? 'Limite de velocidade mapeado desconhecido.' : 'Mapped speed limit unknown.');
+    }
+    if (s.currentSettlement) {
+      parts.push(isPt ? `Dentro de ${s.currentSettlement.name}.` : `Inside ${s.currentSettlement.name}.`);
+    } else if (s.nearestSettlement) {
+      parts.push(isPt
+        ? `Localidade mais próxima: ${s.nearestSettlement.name}, a ${s.nearestSettlement.distanceKm} quilómetros.`
+        : `Nearest town ${s.nearestSettlement.name}, ${s.nearestSettlement.distanceKm} kilometres.`);
+    }
+    if (s.nextBeachEntrance && this.settings.beachResortAlerts) {
+      parts.push(isPt
+        ? `Próxima entrada de praia: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, a ${s.nextBeachEntrance.distanceAheadKm} quilómetros.`
+        : `Next beach entrance: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, ${s.nextBeachEntrance.distanceAheadKm} kilometres ahead.`);
+    }
     if (s.nextService) {
-      const cat = POI_CATEGORY_LABELS[s.nextService.category] || 'Service';
-      parts.push(`Next ${cat.toLowerCase()}: ${s.nextService.name}, ${s.nextService.distanceAheadKm} kilometres ahead.`);
+      const cat = isPt
+        ? (POI_CATEGORY_LABELS_PT[s.nextService.category] || 'Serviço')
+        : (POI_CATEGORY_LABELS[s.nextService.category] || 'Service');
+      parts.push(isPt
+        ? `Próximo serviço, ${cat}: ${s.nextService.name}, a ${s.nextService.distanceAheadKm} quilómetros.`
+        : `Next ${cat.toLowerCase()}: ${s.nextService.name}, ${s.nextService.distanceAheadKm} kilometres ahead.`);
     }
     if (s.destinationEstimate?.available) {
-      parts.push(`Estimated ${s.destinationEstimate.remainingKm} kilometres to ${s.destinationEstimate.destinationName}.`);
+      parts.push(isPt
+        ? `Estimativa de ${s.destinationEstimate.remainingKm} quilómetros até ${s.destinationEstimate.destinationName}.`
+        : `Estimated ${s.destinationEstimate.remainingKm} kilometres to ${s.destinationEstimate.destinationName}.`);
     }
     this.speech.enqueue({
       text: parts.join(' '),
@@ -1238,15 +1348,29 @@ class RoadCompanionApp {
   }
 
   _createAlertRow(alert) {
+    const CAT_TAGS = {
+      speed_limit: 'Speed',
+      speeding: 'Speeding',
+      early_speed: 'Early Warn',
+      caution: 'Caution',
+      traffic: 'Traffic',
+      settlement: 'Town',
+      beach_resort: 'Beach/Resort',
+      poi: 'Service',
+    };
     const li = document.createElement('li');
     li.className = 'alert-row';
     li.dataset.priority = String(alert.priority ?? 3);
-    const label = document.createElement('span');
-    label.textContent = alert.shortLabel || alert.text;
+    const left = document.createElement('span');
+    const tagText = CAT_TAGS[alert.category] || 'Alert';
+    const tag = document.createElement('span');
+    tag.className = 'alert-cat-tag';
+    tag.textContent = tagText;
+    left.append(tag, document.createTextNode(alert.shortLabel || alert.text));
     const time = document.createElement('span');
     time.className = 'alert-time';
     time.textContent = formatTime(alert.timestamp || Date.now());
-    li.append(label, time);
+    li.append(left, time);
     return li;
   }
 

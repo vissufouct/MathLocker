@@ -7,7 +7,7 @@
 export class SpeechController {
   constructor(options = {}) {
     this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
-    this.language = options.language || 'en-GB';
+    this.language = options.language || 'pt-PT';
     this.voiceURI = options.voiceURI || '';
     this.volume = options.volume ?? 1.0;
     this.rate = options.rate ?? 1.0;
@@ -72,13 +72,13 @@ export class SpeechController {
       if (exact) return exact;
     }
 
-    const target = (this.language || 'en-GB').toLowerCase();
+    const target = (this.language || 'pt-PT').toLowerCase();
     const base = target.split('-')[0];
 
-    // 1. Local exact match
+    // 1. Local exact match (e.g. pt-PT)
     let match = this.voices.find(v => v.localService && v.lang.toLowerCase() === target);
     if (match) return match;
-    // 2. Local language-family match (e.g., pt-PT or pt-BR for pt-MZ, en-US for en-GB)
+    // 2. Local language-family match (e.g. pt-* or en-*)
     match = this.voices.find(v => v.localService && v.lang.toLowerCase().startsWith(base));
     if (match) return match;
     // 3. Any local voice when offline
@@ -86,7 +86,7 @@ export class SpeechController {
       match = this.voices.find(v => v.localService);
       if (match) return match;
     }
-    // 4. Remote exact/family match
+    // 4. Exact remote match (e.g. pt-PT before pt-BR)
     match = this.voices.find(v => v.lang.toLowerCase() === target);
     if (match) return match;
     match = this.voices.find(v => v.lang.toLowerCase().startsWith(base));
@@ -234,10 +234,10 @@ export class SpeechController {
       return { ok: false, message: 'Speech synthesis is not supported by this browser.' };
     }
     const diag = this.getDiagnostics();
-    const isPt = (this.language || '').toLowerCase().startsWith('pt');
+    const isPt = (this.language || 'pt-PT').toLowerCase().startsWith('pt');
     const msg = isPt
-      ? 'Teste de voz do Road Companion. Os sinais de trânsito têm sempre prioridade.'
-      : 'Road Companion voice test. Road signs always take precedence.';
+      ? 'Teste de voz do Road Companion em português de Portugal. Os sinais de trânsito têm sempre prioridade.'
+      : 'Road Companion voice test in English. Road signs always take precedence.';
 
     const wasMuted = this.muted;
     this.muted = false;

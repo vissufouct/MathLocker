@@ -322,6 +322,7 @@ test('Emits calm early warning ahead of mapped speed-limit drop and deduplicates
   const [lat, lon] = pack.routePoints[approachIdx];
 
   const engine = new RoadEngine({ pack, settings: { earlySpeedWarning: true, earlyWarningMeters: 900 } });
+  assert.equal(engine.settings.language, 'pt-PT');
   const snap1 = engine.processFix({
     lat,
     lon,
@@ -335,7 +336,21 @@ test('Emits calm early warning ahead of mapped speed-limit drop and deduplicates
   assert.equal(snap1.upcomingSpeedChange.maxSpeedKmh, 60);
   const earlyAlerts = snap1.alerts.filter(a => a.category === 'early_speed');
   assert.ok(earlyAlerts.length >= 1);
-  assert.match(earlyAlerts[0].text, /Early warning.*60.*Watch for road signs/i);
+  assert.match(earlyAlerts[0].text, /Aviso antecipado.*60.*sinais de trânsito/i);
+
+  // Verify English second-language option speaks English
+  const engineEn = new RoadEngine({ pack, settings: { language: 'en-GB', earlySpeedWarning: true, earlyWarningMeters: 900 } });
+  const snapEn = engineEn.processFix({
+    lat,
+    lon,
+    accuracy: 10,
+    speedMps: 90 / 3.6,
+    headingDeg: 40,
+    timestamp: 1000000,
+  });
+  const earlyEn = snapEn.alerts.filter(a => a.category === 'early_speed');
+  assert.ok(earlyEn.length >= 1);
+  assert.match(earlyEn[0].text, /Early warning.*60.*Watch for road signs/i);
 
   // Next fix 3 seconds later -> must NOT re-spam early speed warning
   const snap2 = engine.processFix({
@@ -511,4 +526,33 @@ test('TomTom Incidents v5 + Flow v4 and HERE v7 normalize cleanly and locate onl
   assert.ok(maxLon - minLon <= 0.85);
   assert.ok(win.probePoint.aheadKm >= 1.5);
 });
+
+test('Announces approaching well-known beach and resort entrances ahead on EN1, ignores passed ones, and respects checkbox toggle', () => {
+  assert.ok(Array.isArray(pack.beachEntrances) && pack.beachEntrances.length >= 8);
+  const lindela = pack.beachEntrances.find(e => e.id === 'beach-ent-lindela-tofo-barra');
+  assert.ok(lindela, 'Expected Lindela Tofo/Barra/Guinjata EN242 entrance');
+
+  // Position driver ~1.4 km BEFORE Lindela turnoff
+  const idx = pack.cumDistKm.findIndex(km => km >= lindela.routeKm - 1.4);
+  const [lat, lon] = pack.routePoints[idx];
+
+  // With checkbox OFF -> must NOT announce beach/resort entrance
+  const engineOff = new RoadEngine({ pack, settings: { beachResortAlerts: false } });
+  const snapOff = engineOff.processFix({ lat, lon, accuracy: 10, speedMps: 80 / 3.6, headingDeg: 25, timestamp: 1000000 });
+  assert.equal(snapOff.alerts.filter(a => a.category === 'beach_resort').length, 0);
+
+  // With checkbox ON -> announces approaching Tofo/Barra turnoff ONCE and excludes passed entrances (like Bilene/Závora)
+  const engineOn = new RoadEngine({ pack, settings: { beachResortAlerts: true } });
+  const snapOn = engineOn.processFix({ lat, lon, accuracy: 10, speedMps: 80 / 3.6, headingDeg: 25, timestamp: 1000000 });
+  assert.equal(snapOn.nextBeachEntrance?.id, lindela.id);
+  assert.equal(snapOn.upcomingBeachEntrances.some(e => e.id === 'beach-ent-bilene'), false);
+  const beachAlerts = snapOn.alerts.filter(a => a.category === 'beach_resort');
+  assert.equal(beachAlerts.length, 1);
+  assert.match(beachAlerts[0].text, /Tofo.*Barra/i);
+
+  // Next fix 4 seconds later -> deduplicated (no spam)
+  const snapNext = engineOn.processFix({ lat, lon, accuracy: 10, speedMps: 78 / 3.6, headingDeg: 25, timestamp: 1004000 });
+  assert.equal(snapNext.alerts.filter(a => a.category === 'beach_resort').length, 0);
+});
+
 

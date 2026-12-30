@@ -416,7 +416,7 @@ export class TrafficManager {
     this.provider = options.provider || (options.feedUrl ? 'custom' : 'none');
     this.apiKey = options.apiKey || '';
     this.feedUrl = options.feedUrl || '';
-    this.language = options.language || 'en-GB';
+    this.language = options.language || 'pt-PT';
     this.staleMinutes = options.staleMinutes ?? 15;
     this.onUpdate = options.onUpdate || null;
     this.onNewIncidents = options.onNewIncidents || null;
@@ -429,6 +429,7 @@ export class TrafficManager {
     this.lastError = null;
     this.announcedIds = new Set();
     this.lastFlowAlertAt = 0;
+    this.flowAlertsEnabled = options.flowAlertsEnabled ?? true;
     this.lastContext = { position: null, routeMatch: null, pack: null, destination: null };
   }
 
@@ -444,7 +445,7 @@ export class TrafficManager {
     this._emit();
   }
 
-  configure({ provider, apiKey, feedUrl, staleMinutes, language }) {
+  configure({ provider, apiKey, feedUrl, staleMinutes, language, flowAlertsEnabled }) {
     let changed = false;
     if (provider !== undefined && provider !== this.provider) {
       this.provider = provider || 'none';
@@ -463,6 +464,9 @@ export class TrafficManager {
     }
     if (staleMinutes !== undefined) {
       this.staleMinutes = Math.max(1, Number(staleMinutes));
+    }
+    if (flowAlertsEnabled !== undefined) {
+      this.flowAlertsEnabled = Boolean(flowAlertsEnabled);
     }
     if (changed) {
       this.retryAttempt = 0;
@@ -662,21 +666,29 @@ export class TrafficManager {
 
     for (const i of freshItems) this.announcedIds.add(i.id);
 
-    // Also emit synthetic flow slowdown alert if flow ahead shows heavy congestion or closure
+    // Also emit synthetic flow slowdown alert if enabled and flow ahead shows heavy congestion or closure
     const now = Date.now();
     if (
+      this.flowAlertsEnabled &&
       state.isLive &&
       state.flow &&
       (state.flow.roadClosure || state.flow.congested) &&
       now - this.lastFlowAlertAt >= 10 * 60 * 1000
     ) {
       this.lastFlowAlertAt = now;
-      const aheadText = state.flow.probeAheadKm > 0 ? ` in ${state.flow.probeAheadKm} kilometres` : ' ahead';
+      const isPt = String(this.language || 'pt-PT').toLowerCase().startsWith('pt');
+      const aheadText = isPt
+        ? (state.flow.probeAheadKm > 0 ? ` a ${state.flow.probeAheadKm} quilómetros` : ' à frente')
+        : (state.flow.probeAheadKm > 0 ? ` in ${state.flow.probeAheadKm} kilometres` : ' ahead');
       freshItems.unshift({
         id: `flow-${now}`,
-        title: state.flow.roadClosure
-          ? `Possible road closure detected${aheadText}`
-          : `Slow traffic${aheadText}: moving at ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`,
+        title: isPt
+          ? (state.flow.roadClosure
+              ? `Possível corte de estrada detetado${aheadText}`
+              : `Trânsito lento${aheadText}: circulação a ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`)
+          : (state.flow.roadClosure
+              ? `Possible road closure detected${aheadText}`
+              : `Slow traffic${aheadText}: moving at ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`),
         distanceAheadKm: state.flow.probeAheadKm || null,
         severity: state.flow.roadClosure ? 'critical' : 'moderate',
       });
