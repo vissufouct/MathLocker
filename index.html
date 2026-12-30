@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0c1720">
-  <meta name="description" content="Assistente de estrada para Moçambique: limites de velocidade, localidades, serviços e avisos por voz na EN1, mesmo sem Internet.">
+  <meta name="description" content="Assistente de estrada para Moçambique: posição na N1, localidades, serviços e avisos por voz na EN1, mesmo sem Internet.">
   <title>Road Companion · Assistente de estrada, Moçambique</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
@@ -66,11 +66,12 @@
         </div>
 
         <div class="limit-panel" aria-label="Limite de velocidade">
-          <div id="speedLimitSign" class="limit-sign" data-state="mapped" role="status" aria-live="polite">
-            <span id="speedLimitValue" class="limit-number">100</span>
-            <span id="speedLimitTag" class="limit-tag">KM/H</span>
+          <div id="speedLimitSign" class="limit-sign" data-state="unknown" role="status" aria-live="polite">
+            <span id="speedLimitValue" class="limit-number">—</span>
+            <span id="speedLimitTag" class="limit-tag">SEM PROVA</span>
           </div>
-          <p id="limitCaption" class="limit-caption">Limite da estrada N1 · os sinais têm prioridade</p>
+          <p id="limitCaption" class="limit-caption">Limite não confirmado · siga os sinais</p>
+          <p id="limitReference" class="limit-caption" hidden></p>
         </div>
       </div>
 
@@ -242,6 +243,26 @@
       </div>
 
       <div class="panel-box">
+        <h3>Atlas da N1 (V4)</h3>
+        <p id="atlasStatusText" class="helper-text">A verificar…</p>
+        <p class="helper-text">Traçado candidato da N1, nos dois sentidos. Os valores OSM são referências não verificadas, não limites. © OpenStreetMap contributors, ODbL.</p>
+        <p id="atlasErrorText" class="blueprint-hist-note" hidden></p>
+        <label class="field">
+          <span>Região</span>
+          <select id="atlasRegionSelect">
+            <option value="xai-xai-maxixe" selected>Xai-Xai a Maxixe</option>
+            <option value="n1">N1 completa, Ponta de Ouro a Pemba</option>
+          </select>
+        </label>
+        <p id="atlasProgressText" class="helper-text" role="status" hidden></p>
+        <div class="row-actions">
+          <button type="button" id="atlasInstallBtn" class="btn-primary btn-sm">Descarregar atlas</button>
+          <button type="button" id="atlasCancelBtn" class="btn-danger btn-sm" hidden>Cancelar</button>
+          <button type="button" id="atlasRemoveBtn" class="btn-ghost btn-sm" hidden>Eliminar atlas</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
         <h3>Inventário de limites de velocidade (V3.0)</h3>
         <p id="blueprintSummaryText" class="helper-text">
           A carregar o inventário…
@@ -316,7 +337,7 @@
       <div class="panel-box">
         <h3>Veículo e condutor (Código da Estrada, art. 33)</h3>
         <p class="helper-text">
-          A categoria define os limites máximos legais. Na N1 a aplicação nunca indica mais de 100 km/h.
+          A categoria define o máximo legal do veículo, usado só para avisar de excesso. Não é o limite da estrada. A voz diz limites em número apenas quando a placa foi verificada.
         </p>
         <div class="form-grid">
           <label class="field">
@@ -337,10 +358,6 @@
             <input type="checkbox" id="togNoviceDriver">
             <span>Condutor não profissional habilitado na classe há menos de 1 ano (máximo 90 km/h)</span>
           </label>
-          <label class="check-row">
-            <input type="checkbox" id="togUnvalidatedNumericVoice" checked>
-            <span>Dizer os limites em número (desligado: apenas «respeite a sinalização»)</span>
-          </label>
         </div>
       </div>
 
@@ -358,11 +375,11 @@
           <legend>Velocidade e perigos</legend>
           <label class="check-row">
             <input type="checkbox" id="togEarlySpeed" checked>
-            <span>Aviso antecipado de limites mais baixos e localidades</span>
+            <span>Aviso antecipado de possíveis reduções e localidades</span>
           </label>
           <label class="check-row">
             <input type="checkbox" id="togSpeedLimit" checked>
-            <span>Mudanças de limite de velocidade</span>
+            <span>Limites sinalizados verificados e lembretes da sinalização</span>
           </label>
           <label class="check-row">
             <input type="checkbox" id="togSpeeding" checked>
@@ -429,7 +446,7 @@
       </div>
 
       <div class="panel-box">
-        <h3>Trânsito em directo e limites TomTom</h3>
+        <h3>Trânsito em directo e referências TomTom</h3>
         <p class="helper-text">
           A <strong>TomTom</strong> cobre Moçambique e permite 2500 pedidos gratuitos por dia (registo em <code>developer.tomtom.com</code>). A <strong>HERE</strong> permite 5000 por mês.
           A chave fica guardada neste dispositivo. Com um destes serviços ligado, a zona onde circula é enviada ao fornecedor para obter o trânsito.
@@ -463,7 +480,7 @@
         </div>
         <div class="row-actions">
           <button type="button" id="refreshTrafficBtn" class="btn-secondary btn-sm">Testar e actualizar trânsito</button>
-          <button type="button" id="enrichTomTomSpeedBtn" class="btn-primary btn-sm">Obter limites TomTom</button>
+          <button type="button" id="enrichTomTomSpeedBtn" class="btn-primary btn-sm">Obter referências TomTom</button>
         </div>
       </div>
 
@@ -542,7 +559,7 @@
           O histórico de viagens fica apenas neste dispositivo. A localização só sai dele nestes casos:
           com <strong>TomTom</strong> ou <strong>HERE</strong> ligados, a zona e um ponto da rota à sua frente são enviados ao fornecedor a cada poucos minutos;
           ao <strong>descarregar um corredor</strong>, a partida e o destino são enviados à OSRM e a zona da rota ao Overpass;
-          ao <strong>obter limites TomTom</strong>, a rota guardada é enviada à TomTom.
+          ao <strong>obter referências TomTom</strong>, a rota guardada é enviada à TomTom.
         </p>
         <p id="gpsStatsText" class="stat-line">0 posições GPS guardadas.</p>
         <div class="row-actions">

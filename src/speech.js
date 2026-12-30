@@ -142,6 +142,7 @@ export class SpeechController {
       text,
       priority,
       dedupKey,
+      evidenceId: item.evidenceId ?? null,
       enqueuedAt: now,
       expiresAt: now + (item.ttlMs ?? 14000),
     };
@@ -189,6 +190,7 @@ export class SpeechController {
       u.rate = this.rate;
 
       this.speaking = true;
+      this.current = next;
       this.recentSpoken.set(next.dedupKey, Date.now());
 
       // Safety watchdog in case Chrome Android misses onend
@@ -214,6 +216,16 @@ export class SpeechController {
       window.speechSynthesis.speak(u);
     } catch {
       this.speaking = false;
+    }
+  }
+
+  /** Withdraws spoken limits whose proof is not the one in `validIds` any more, even mid-sentence. */
+  retractEvidence(validIds) {
+    const stale = q => q?.evidenceId != null && !validIds.includes(q.evidenceId);
+    this.queue = this.queue.filter(q => !stale(q));
+    if (this.speaking && stale(this.current)) {
+      this.current = null;
+      window.speechSynthesis.cancel(); // its onerror/onend continues with the queue
     }
   }
 

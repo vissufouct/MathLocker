@@ -12,7 +12,8 @@ import {
   initialBearingDeg,
   reversePack,
 } from '../src/geo.js';
-import { RoadEngine, VEHICLE_CATEGORIES, estimateArrivalMinutes, formatEtaSpeech } from '../src/road-engine.js';
+import { RoadEngine, estimateArrivalMinutes, formatEtaSpeech } from '../src/road-engine.js';
+import { VEHICLE_CATEGORIES } from '../src/speed-policy.js';
 import {
   evaluateTrafficState,
   TrafficManager,
@@ -26,6 +27,8 @@ import { buildGpxExport } from '../src/storage.js';
 const pack = JSON.parse(
   await fs.readFile(new URL('../data/mozambique-en1-maxixe.json', import.meta.url), 'utf8'),
 );
+/** A road limit spoken or written as a number. V4 has no verified sign, so none may ever appear. */
+const numericLimit = a => /(limite|limit)[^.]*\d+ ?(km\/h|quil|kilom)/i.test(`${a.text} | ${a.shortLabel}`);
 const blueprint = JSON.parse(
   await fs.readFile(new URL('../data/mozambique-speed-blueprint-v3.json', import.meta.url), 'utf8'),
 );
@@ -53,9 +56,10 @@ test('Never infers unknown legal speed limit on unmapped road stretch', () => {
     timestamp: 1000000,
   });
 
-  assert.equal(snap.mappedLimitKmh, null);
-  assert.equal(snap.limitStatus, 'unknown');
-  assert.equal(snap.speeding, false);
+  assert.equal(snap.speedContext.postedLimitKmh, null);
+  assert.equal(snap.speedContext.osmReferenceKmh, null);
+  assert.equal(snap.speedContext.evidenceStatus, 'unknown');
+  assert.equal(snap.speeding, null);
 });
 
 test('Suppresses uncertain speed-limit and speeding alerts when GPS accuracy is poor', () => {
@@ -76,71 +80,29 @@ test('Suppresses uncertain speed-limit and speeding alerts when GPS accuracy is 
   });
 
   assert.equal(snap.gpsQuality, 'poor');
-  assert.equal(snap.mappedLimitKmh, null);
-  assert.equal(snap.limitStatus, 'uncertain-gps');
-  assert.equal(snap.speeding, false);
+  assert.equal(snap.speedContext.matchStatus, 'poor_gps');
+  assert.equal(snap.speedContext.postedLimitKmh, null);
+  assert.equal(snap.speedContext.osmReferenceKmh, null);
+  assert.equal(snap.speeding, null);
   assert.equal(snap.alerts.filter(a => a.category === 'speed_limit' || a.category === 'speeding').length, 0);
 });
 
-test('Matches mapped speed limit, announces approximate location speed by default, warns after confirmation, and supports strict non-numeric mode', () => {
-  const seg = pack.roadSegments.find(s => s.maxSpeedKmh === 60 && s.points.length >= 2)
-    || pack.roadSegments.find(s => s.maxSpeedKmh <= 80 && s.points.length >= 2);
-  assert.ok(seg);
-  const pt = seg.points[0];
-
-  // 1. Strict V3.0 non-numeric opt-out (allowUnvalidatedNumericVoice: false): non-numeric reminder, NO numeric speeding alert on unvalidated OSM
-  const strictEngine = new RoadEngine({ pack, blueprint, settings: { speedingToleranceKmh: 5, allowUnvalidatedNumericVoice: false } });
-  const v3s1 = strictEngine.processFix({ lat: pt[0], lon: pt[1], accuracy: 8, speedMps: (seg.maxSpeedKmh + 15) / 3.6, timestamp: 1000000 });
-  const v3s2 = strictEngine.processFix({ lat: pt[0], lon: pt[1], accuracy: 8, speedMps: (seg.maxSpeedKmh + 15) / 3.6, timestamp: 1003000 });
-  assert.equal(v3s1.alerts.filter(a => a.category === 'speed_limit' && a.meta?.nonNumericV3).length, 1);
-  assert.equal(v3s2.alerts.filter(a => a.category === 'speeding').length, 0);
-
-  // 2. Default (allowUnvalidatedNumericVoice: true): announces approximate location speed, warns after confirmation, deduplicates
-  const engine = new RoadEngine({ pack, blueprint, settings: { speedingToleranceKmh: 5 } });
-
-  // Fix 1: enters mapped limit zone at safe speed -> announces mapped limit once
-  const s1 = engine.processFix({
-    lat: pt[0],
-    lon: pt[1],
-    accuracy: 8,
-    speedMps: (seg.maxSpeedKmh - 5) / 3.6,
-    timestamp: 1000000,
-  });
-  assert.equal(s1.mappedLimitKmh, seg.maxSpeedKmh);
-  assert.equal(s1.alerts.filter(a => a.category === 'speed_limit').length, 1);
-
-  // Fix 2: same zone -> no duplicate speed_limit alert
-  const s2 = engine.processFix({
-    lat: pt[0],
-    lon: pt[1],
-    accuracy: 8,
-    speedMps: (seg.maxSpeedKmh + 12) / 3.6,
-    timestamp: 1003000,
-  });
-  assert.equal(s2.alerts.filter(a => a.category === 'speed_limit').length, 0);
-  // First speeding fix (streak=1) does not fire yet to suppress 1-fix spikes
-  assert.equal(s2.alerts.filter(a => a.category === 'speeding').length, 0);
-
-  // Fix 3: sustained speeding (streak=2) -> fires speeding warning once
-  const s3 = engine.processFix({
-    lat: pt[0],
-    lon: pt[1],
-    accuracy: 8,
-    speedMps: (seg.maxSpeedKmh + 12) / 3.6,
-    timestamp: 1006000,
-  });
-  assert.equal(s3.speeding, true);
-  assert.equal(s3.alerts.filter(a => a.category === 'speeding').length, 1);
-
-  // Fix 4 (3s later): suppressed by cooldown
-  const s4 = engine.processFix({
-    lat: pt[0],
-    lon: pt[1],
-    accuracy: 8,
-    speedMps: (seg.maxSpeedKmh + 15) / 3.6,
-    timestamp: 1009000,
-  });
-  assert.equal(s4.alerts.filter(a => a.category === 'speeding').length, 0);
+test('A mapped OSM value is only a reference: never a limit, a number in the voice, or a speeding warning (G05, P02)', () => {
+  const seg = pack.roadSegments.find(s => s.maxSpeedKmh === 60 && s.points.length >= 2);
+  const [lat, lon] = seg.points[0];
+  // The removed preference must not open a way around the policy (P03)
+  for (const settings of [{}, { allowUnvalidatedNumericVoice: true }]) {
+    const engine = new RoadEngine({ pack, blueprint, settings });
+    const snaps = [0, 1, 2, 3].map(i => engine.processFix({ lat, lon, accuracy: 8, speedMps: 80 / 3.6, timestamp: 1000000 + i * 3000 }));
+    for (const s of snaps) {
+      assert.equal(s.speedContext.osmReferenceKmh, 60);
+      assert.equal(s.speedContext.postedLimitKmh, null);
+      assert.equal(s.speedContext.evidenceStatus, 'osm_unverified');
+      assert.equal(s.speedContext.numericRoadLimitVoiceAllowed, false);
+      assert.equal(s.speeding, null);
+      assert.equal(s.alerts.filter(numericLimit).length, 0);
+    }
+  }
 });
 
 test('Settlement geofence hysteresis announces town entry once despite edge oscillation and filters villages by default', () => {
@@ -322,7 +284,7 @@ test('Built-in simulation tracks build cleanly and GPX export produces valid XML
   assert.match(gpx, /lat="-23\.859700"/);
 });
 
-test('Emits calm early warning ahead of mapped speed-limit drop (V3.0 non-numeric default + opt-in numeric) and deduplicates it', () => {
+test('Gives one calm, non-numeric reminder ahead of an unverified drop on the map, in Portuguese and English', () => {
   // Find a main-corridor 60 km/h segment along EN1 (> 300 km where 80->60 transitions occur)
   const targetSeg = pack.roadSegments.find(
     s => s.isOnMainCorridor && s.maxSpeedKmh === 60 && (s.routeStartKm ?? s.routeKm) > 340,
@@ -335,79 +297,21 @@ test('Emits calm early warning ahead of mapped speed-limit drop (V3.0 non-numeri
   assert.ok(approachIdx >= 0);
   const [lat, lon] = pack.routePoints[approachIdx];
 
-  // 1. Default mode (allowUnvalidatedNumericVoice: true): always speaks approximate speed + ETA minutes in pt-PT and en-GB
-  const engine = new RoadEngine({
-    pack,
-    blueprint,
-    settings: { earlySpeedWarning: true, earlyWarningMeters: 900 },
-  });
-  assert.equal(engine.settings.language, 'pt-PT');
-  assert.equal(engine.settings.allowUnvalidatedNumericVoice, true);
-  const snap1 = engine.processFix({
-    lat,
-    lon,
-    accuracy: 10,
-    speedMps: 90 / 3.6,
-    headingDeg: 40,
-    timestamp: 1000000,
-  });
+  const run = (settings, t = 1000000) => {
+    const engine = new RoadEngine({ pack, blueprint, settings: { earlyWarningMeters: 900, ...settings } });
+    const at = time => engine.processFix({ lat, lon, accuracy: 10, speedMps: 90 / 3.6, headingDeg: 40, timestamp: time });
+    return [at(t), at(t + 3000)];
+  };
+  const [first, second] = run({});
+  assert.equal(first.upcomingSpeedChange.maxSpeedKmh, 60);
+  const early = first.alerts.filter(a => a.dedupKey === 'possible-reduction');
+  assert.equal(early.length, 1);
+  assert.match(early[0].text, /possível redução de velocidade.*minuto.*Respeite a sinalização/i);
+  assert.equal(numericLimit(early[0]), false);
+  assert.equal(second.alerts.filter(a => a.dedupKey === 'possible-reduction').length, 0);
 
-  // 2. Strict non-numeric opt-out (allowUnvalidatedNumericVoice: false): non-numeric warning with ETA minutes
-  const engineStrict = new RoadEngine({
-    pack,
-    blueprint,
-    settings: { earlySpeedWarning: true, earlyWarningMeters: 900, allowUnvalidatedNumericVoice: false },
-  });
-  const snapStrict = engineStrict.processFix({
-    lat,
-    lon,
-    accuracy: 10,
-    speedMps: 90 / 3.6,
-    headingDeg: 40,
-    timestamp: 1000000,
-  });
-  assert.ok(snapStrict.upcomingSpeedChange, 'Expected upcomingSpeedChange lookahead');
-  const strictAlerts = snapStrict.alerts.filter(a => a.category === 'early_speed');
-  assert.ok(strictAlerts.length >= 1);
-  assert.equal(strictAlerts[0].meta?.nonNumericV3, true);
-  assert.match(strictAlerts[0].text, /possível redução de velocidade.*minuto.*Respeite a sinalização/i);
-
-  assert.equal(snap1.upcomingSpeedChange.maxSpeedKmh, 60);
-  const earlyAlerts = snap1.alerts.filter(a => a.category === 'early_speed');
-  assert.ok(earlyAlerts.length >= 1);
-  assert.match(earlyAlerts[0].text, /Aviso antecipado.*60.*minuto.*sinais de trânsito/i);
-
-  // Verify English second-language option speaks English
-  const engineEn = new RoadEngine({
-    pack,
-    blueprint,
-    settings: { language: 'en-GB', earlySpeedWarning: true, earlyWarningMeters: 900, allowUnvalidatedNumericVoice: true },
-  });
-  const snapEn = engineEn.processFix({
-    lat,
-    lon,
-    accuracy: 10,
-    speedMps: 90 / 3.6,
-    headingDeg: 40,
-    timestamp: 1000000,
-  });
-  const earlyEn = snapEn.alerts.filter(a => a.category === 'early_speed');
-  assert.ok(earlyEn.length >= 1);
-  assert.match(earlyEn[0].text, /Early warning.*60.*minute.*Watch for road signs/i);
-
-  // Next fix 3 seconds later -> must NOT re-spam early speed warning
-  const snap2 = engine.processFix({
-    lat,
-    lon,
-    accuracy: 10,
-    speedMps: 88 / 3.6,
-    headingDeg: 40,
-    timestamp: 1003000,
-  });
-  assert.equal(
-    snap2.alerts.filter(a => a.dedupKey === earlyAlerts[0].dedupKey).length,
-    0,
-  );
+  const [english] = run({ language: 'en-GB' });
+  assert.match(english.alerts.find(a => a.dedupKey === 'possible-reduction').text, /possible speed reduction.*minute.*Follow road signs/i);
 });
 
 test('Emits approaching town early warning before town geofence entry without fabricating legal speed limit', () => {
@@ -637,7 +541,7 @@ test('Mozambique V3.0 georeferenced inventory has exact 68 N1/N5 ways, 52 nation
   assert.equal(hist.status, 'historical_unconfirmed');
 });
 
-test('Blueprint V3.0 matches N1/N5 corridor ways by geometry+direction, enforces non-numeric voice rule with ETA minutes, and never announces unverified speed increases', () => {
+test('Blueprint V3.0 matches N1/N5 corridor ways by geometry+direction, and warns about localities with ETA minutes and no number', () => {
   // 1. Geometry + direction match on V3.0 Matimbine 30 km/h way (#10, way 1084075020)
   const way10 = blueprint.corridor_n1_n5.find(s => s.osm_way_id === 1084075020);
   assert.ok(way10);
@@ -669,27 +573,6 @@ test('Blueprint V3.0 matches N1/N5 corridor ways by geometry+direction, enforces
   assert.match(approachAlert.text, /Atenção, aproximação de localidade:/i);
   assert.match(approachAlert.text, /minuto/i);
   assert.match(approachAlert.text, /Respeite a sinalização\./i);
-
-  // 3. Unverified speed-limit increase on exit (e.g. 60 -> 80) MUST NEVER announce authorization to accelerate
-  const syntheticPack = {
-    destination: { name: 'Maxixe', lat: -23.8597, lon: 35.3472 },
-    routePoints: [[-25.0, 33.6], [-24.99, 33.61], [-24.98, 33.62]],
-    cumDistKm: [0, 1.5, 3.0],
-    roadSegments: [
-      { id: 'seg-in', name: 'EN1', maxSpeedKmh: 60, points: [[-25.0, 33.6], [-24.995, 33.605]], status: 'unvalidated' },
-      { id: 'seg-out', name: 'EN1', maxSpeedKmh: 80, points: [[-24.99, 33.61], [-24.98, 33.62]], status: 'unvalidated' },
-    ],
-    settlements: [],
-    pois: [],
-  };
-  const exitEngine = new RoadEngine({ pack: syntheticPack, blueprint, settings: { allowUnvalidatedNumericVoice: true } });
-  const sIn = exitEngine.processFix({ lat: -25.0, lon: 33.6, accuracy: 8, speedMps: 55 / 3.6, timestamp: 2000000 });
-  assert.equal(sIn.mappedLimitKmh, 60);
-  assert.equal(sIn.alerts.filter(a => a.category === 'speed_limit').length, 1);
-
-  const sOut = exitEngine.processFix({ lat: -24.985, lon: 33.615, accuracy: 8, speedMps: 70 / 3.6, timestamp: 2010000 });
-  assert.equal(sOut.mappedLimitKmh, 80);
-  assert.equal(sOut.alerts.filter(a => a.category === 'speed_limit').length, 0);
 });
 
 test('Blueprint V3.0 enforces all 9 Art. 33 vehicle categories (e.g. Tractor 30/40, Sidecar 50/70, Light Goods 60/100) and Novice Driver (<1 yr) 90 km/h cap', () => {
@@ -703,8 +586,10 @@ test('Blueprint V3.0 enforces all 9 Art. 33 vehicle categories (e.g. Tractor 30/
   assert.equal(t1.blueprintContext.legalInsideKmh, 30);
   assert.equal(t1.blueprintContext.legalOutsideKmh, 40);
   const t2 = engineTractor.processFix({ lat: -24.419, lon: 34.951, accuracy: 10, speedMps: 50 / 3.6, timestamp: 1003000 });
-  assert.equal(t2.speeding, true);
-  assert.ok(t2.alerts.some(a => a.category === 'speeding' && a.meta?.vehicleCap && a.meta.limitKmh === 40));
+  assert.equal(t2.speeding, 'ceiling');
+  const tractorAlert = t2.alerts.find(a => a.category === 'speeding');
+  assert.match(tractorAlert.text, /máximo legal da categoria/i);
+  assert.equal(numericLimit(tractorAlert), false);
 
   // Motorcycle with sidecar: 50 inside / 70 outside
   const engineSidecar = new RoadEngine({ pack, blueprint, settings: { vehicleCategory: 'motociclo_com_carro' } });
@@ -721,10 +606,10 @@ test('Blueprint V3.0 enforces all 9 Art. 33 vehicle categories (e.g. Tractor 30/
   const fix1 = engineNovice.processFix({ lat: -24.42, lon: 34.95, accuracy: 10, speedMps: 100 / 3.6, timestamp: 1000000 });
   assert.equal(fix1.blueprintContext.legalOutsideKmh, 90);
   const fix2 = engineNovice.processFix({ lat: -24.419, lon: 34.951, accuracy: 10, speedMps: 100 / 3.6, timestamp: 1003000 });
-  assert.equal(fix2.speeding, true);
-  const noviceAlert = fix2.alerts.find(a => a.category === 'speeding' && a.meta?.noviceCap);
+  assert.equal(fix2.speeding, 'ceiling');
+  const noviceAlert = fix2.alerts.find(a => a.category === 'speeding' && a.meta?.novice);
   assert.ok(noviceAlert, 'Expected novice 90 km/h legal cap speeding alert');
-  assert.match(noviceAlert.text, /condutor recém-habilitado é 90/i);
+  assert.match(noviceAlert.text, /máximo legal para condutor recém-habilitado/i);
 });
 
 test('Estimated minutes helper formats Portuguese and English cleanly and appears in beach, speed-drop, and service announcements', () => {
@@ -746,43 +631,9 @@ test('Estimated minutes helper formats Portuguese and English cleanly and appear
   assert.match(beachAlert.text, /minuto/i);
 });
 
-test('Always announces approximate speed of the location on unmapped roads, town approaches, and town entries', () => {
-  // 1. Unmapped open road -> announces the N1 limit (100), including for passenger cars
-  const engineOpen = new RoadEngine({ pack, blueprint, settings: { vehicleCategory: 'ligeiro_passageiros_sem_reboque' } });
-  const openSnap = engineOpen.processFix({ lat: -24.42, lon: 34.95, accuracy: 10, speedMps: 75 / 3.6, timestamp: 1000000 });
-  assert.equal(openSnap.blueprintContext.approxLocationSpeedKmh, 100);
-  const openAlert = openSnap.alerts.find(a => a.category === 'speed_limit');
-  assert.ok(openAlert, 'Expected approximate speed announcement on unmapped road');
-  assert.match(openAlert.text, /^Limite: 100 quilómetros por hora/i);
-
-  // 2. Entering a town -> announces approximate town speed (60 for light vehicle, 50 for motorcycle)
-  const town = pack.settlements.find(s => s.isMajor && s.name.toLowerCase().includes('inharrime')) || pack.settlements.find(s => s.isMajor);
-  const engineMoto = new RoadEngine({ pack, blueprint, settings: { vehicleCategory: 'motociclo_simples' } });
-  const townSnap = engineMoto.processFix({ lat: town.lat, lon: town.lon, accuracy: 10, speedMps: 45 / 3.6, timestamp: 2000000 });
-  const townAlert = townSnap.alerts.find(a => a.category === 'settlement');
-  assert.ok(townAlert, 'Expected settlement entry alert');
-  assert.match(townAlert.text, /Limite: 50 quilómetros por hora/i);
-
-  // 3. Approaching a locality -> announces approximate locality speed + ETA minutes
-  const edgeKm = town.routeKm - (town.enterRadiusMeters / 1000);
-  const idx = pack.cumDistKm.findIndex(
-    (km, i) =>
-      km >= edgeKm - 1.5 &&
-      km <= edgeKm - 0.2 &&
-      haversineMeters(pack.routePoints[i][0], pack.routePoints[i][1], town.lat, town.lon) > town.enterRadiusMeters + 150,
-  );
-  const [aLat, aLon] = pack.routePoints[idx];
-  const engineApp = new RoadEngine({ pack, blueprint, settings: { earlyWarningMeters: 1500 } });
-  const appSnap = engineApp.processFix({ lat: aLat, lon: aLon, accuracy: 10, speedMps: 80 / 3.6, headingDeg: 45, timestamp: 3000000 });
-  const appAlert = appSnap.alerts.find(a => a.category === 'early_speed' && a.meta?.provisionalRule);
-  assert.ok(appAlert);
-  assert.match(appAlert.text, /Limite em localidade: 60 quilómetros por hora/i);
-  assert.match(appAlert.text, /minuto/i);
-});
-
 /** Drives the whole corridor at 80 km/h and returns every snapshot. */
-function driveCorridor(points, settings = {}) {
-  const engine = new RoadEngine({ pack, blueprint, settings });
+function driveCorridor(points, settings = {}, usedPack = pack) {
+  const engine = new RoadEngine({ pack: usedPack, blueprint, settings });
   const snaps = [];
   for (let i = 0; i < points.length - 1; i++) {
     const [lat, lon] = points[i];
@@ -837,46 +688,48 @@ test('reversePack is its own inverse and keeps segment start before end', () => 
   assert.ok(back.pois.every((p, i) => Math.abs(p.routeKm - pack.pois[i].routeKm) < 0.002));
 });
 
-test('Limit card always has a number and nothing ever says more than 100 km/h', () => {
-  assert.equal(new RoadEngine().resolveLocationLimit().kmh, 100);
-  for (const allowUnvalidatedNumericVoice of [true, false]) {
-    for (const s of driveCorridor(pack.routePoints, { allowUnvalidatedNumericVoice })) {
-      const { kmh } = new RoadEngine().resolveLocationLimit(s.limitInput);
-      assert.ok(Number.isFinite(kmh) && kmh > 0 && kmh <= 100);
+test('A full drive both ways never yields a road limit, in the context, the voice or the log (P02, P08)', () => {
+  assert.equal(new RoadEngine().resolveWithoutPosition().postedLimitKmh, null);
+  const flagged = {
+    ...pack,
+    // Flags and dates without a proof record must change nothing (P03)
+    roadSegments: pack.roadSegments.map(s => ({ ...s, voice_alert_numeric_enabled: true, status: 'verified', verified_at: '2026-12-01' })),
+  };
+  for (const usedPack of [pack, flagged]) {
+    for (const language of ['pt-PT', 'en-GB']) {
+      for (const points of [pack.routePoints, [...pack.routePoints].reverse()]) {
+        for (const s of driveCorridor(points, { language, allowUnvalidatedNumericVoice: true }, usedPack)) {
+          assert.equal(s.speedContext.postedLimitKmh, null);
+          assert.equal(s.speedContext.numericRoadLimitVoiceAllowed, false);
+          assert.deepEqual(s.alerts.filter(numericLimit), []);
+        }
+      }
     }
   }
-  const noPack = new RoadEngine().processFix({ lat: -20, lon: 34, accuracy: 10, timestamp: 1 });
-  assert.equal(noPack.blueprintContext.approxLocationSpeedKmh, 100);
 });
 
-test('Poor GPS holds the last known limit briefly, then falls back', () => {
-  const seg = pack.roadSegments.find(s => s.isOnMainCorridor && s.maxSpeedKmh === 40);
-  const [lat, lon] = seg.points[0];
-  const engine = new RoadEngine({ pack });
-  const kmh = (accuracy, timestamp) =>
-    engine.processFix({ lat, lon, accuracy, timestamp }).blueprintContext.approxLocationSpeedKmh;
-  assert.equal(kmh(8, 1000000), 40);
-  assert.equal(kmh(95, 1030000), 40);
-  assert.notEqual(kmh(95, 1100000), 40);
+test('Untrustworthy fixes are rejected and withdraw everything known about the road (G03)', () => {
+  const engine = new RoadEngine({ pack, blueprint });
+  const [lat, lon] = pack.routePoints[300];
+  assert.equal(engine.processFix({ lat: NaN, lon, accuracy: 5, timestamp: 1 }).position, null);
+  const good = engine.processFix({ lat, lon, accuracy: 8, timestamp: 10000 });
+  assert.equal(good.rejectedFix, undefined);
+  const old = engine.processFix({ lat, lon, accuracy: 8, timestamp: 5000 });
+  assert.equal(old.rejectedFix, 'out-of-order');
+  assert.equal(old.alerts.length, 0);
+  assert.equal(old.speedContext.matchStatus, 'poor_gps');
+  assert.equal(engine.processFix({ lat, lon, accuracy: 8, timestamp: 11000 }).rejectedFix, undefined);
 });
 
-test('With numeric voice off no limit is spoken as a number, including town entries', () => {
-  const alerts = driveCorridor(pack.routePoints, { allowUnvalidatedNumericVoice: false }).flatMap(s => s.alerts);
-  assert.ok(alerts.some(a => a.category === 'settlement'));
-  assert.equal(alerts.filter(a => /quilómetros por hora/.test(a.text)).length, 0);
-});
-
-test('Ordinary cars get speeding warnings where no limit is mapped: 60 in town, 100 on the N1', () => {
-  const town = { id: 't', name: 'Vila', placeType: 'town', isMajor: true, lat: -24.42, lon: 34.95, enterRadiusMeters: 2600 };
-  const run = (settlements, kmh) => {
-    const engine = new RoadEngine({ pack: { ...pack, settlements, roadSegments: [] } });
+test('Without proof, only the absolute legal maximum of the category triggers a speeding warning', () => {
+  const run = kmh => {
+    const engine = new RoadEngine({ pack: { ...pack, roadSegments: [] } });
     const at = t => engine.processFix({ lat: -24.42, lon: 34.95, accuracy: 8, speedMps: kmh / 3.6, timestamp: t });
     at(1000);
-    return at(4000).alerts.find(a => a.category === 'speeding')?.meta.limitKmh;
+    return at(4000).alerts.find(a => a.category === 'speeding')?.meta.kind;
   };
-  assert.equal(run([town], 80), 60);
-  assert.equal(run([], 80), undefined);
-  assert.equal(run([], 110), 100);
+  assert.equal(run(110), undefined);
+  assert.equal(run(130), 'ceiling');
 });
 
 test('V3.0 inventory values only apply in the surveyed direction', () => {
@@ -895,7 +748,7 @@ test('V3.0 inventory values only apply in the surveyed direction', () => {
 test('Alert volume stays reasonable on a compliant full-length drive', () => {
   const engine = new RoadEngine({ pack, blueprint });
   let count = 0;
-  let kmh = 60;
+  const kmh = 75;
   let t = 1000000;
   for (let i = 0; i < pack.routePoints.length - 1; i++) {
     const [lat, lon] = pack.routePoints[i];
@@ -907,7 +760,6 @@ test('Alert volume stays reasonable on a compliant full-length drive', () => {
         lat: lat + (nLat - lat) * f, lon: lon + (nLon - lon) * f, accuracy: 8, speedMps: kmh / 3.6,
         headingDeg: initialBearingDeg(lat, lon, nLat, nLon), timestamp: t,
       });
-      kmh = snap.blueprintContext.approxLocationSpeedKmh - 2;
       count += snap.alerts.length;
     }
   }

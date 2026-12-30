@@ -1,10 +1,13 @@
 /**
  * Versioned Service Worker for Road Companion PWA.
- * Precaches the complete app shell + bundled Mozambique EN1 baseline corridor pack,
- * cleans old cache versions on activate, and exposes cache verification over postMessage.
+ * Precaches the app shell + bundled Mozambique EN1 baseline corridor pack, cleans its own old caches on
+ * activate, and exposes cache verification over postMessage. The road atlas is not cached here: the app
+ * stores it, verified, in IndexedDB (src/atlas-loader.js).
  */
 
-const CACHE_VERSION = 'road-companion-v2.7.0';
+const CACHE_PREFIX = 'road-companion-';
+const CACHE_VERSION = `${CACHE_PREFIX}v3.0.0`;
+const ATLAS_PATH = '/data/atlas-v4/';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -16,6 +19,9 @@ const APP_SHELL_ASSETS = [
   './icons/icon-maskable-512.png',
   './src/app.js',
   './src/geo.js',
+  './src/speed-policy.js',
+  './src/atlas-index.js',
+  './src/atlas-loader.js',
   './src/locale-pt.js',
   './src/road-engine.js',
   './src/storage.js',
@@ -25,13 +31,14 @@ const APP_SHELL_ASSETS = [
   './src/simulator.js',
   './data/mozambique-en1-maxixe.json',
   './data/mozambique-speed-blueprint-v3.json',
+  './data/evidence/road-evidence.json',
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then(cache => cache.addAll(APP_SHELL_ASSETS))
+      .then(cache => cache.addAll(APP_SHELL_ASSETS.map(a => new Request(a, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -43,7 +50,7 @@ self.addEventListener('activate', event => {
       .then(keys =>
         Promise.all(
           keys
-            .filter(key => key !== CACHE_VERSION)
+            .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
             .map(key => caches.delete(key)),
         ),
       )
@@ -58,9 +65,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   // Only cache same-origin app shell & bundled datasets; leave external API calls (OSRM, Overpass, Traffic) to app logic
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes(ATLAS_PATH)) return;
 
   event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then(cached => {
+    caches.open(CACHE_VERSION).then(c => c.match(request, { ignoreSearch: true })).then(cached => {
       if (cached) return cached;
 
       return fetch(request)

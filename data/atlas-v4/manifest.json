@@ -1,0 +1,1775 @@
+{
+ "schemaVersion": 1,
+ "datasetId": "mz-n1-atlas",
+ "datasetVersion": "4.0.0",
+ "roadRef": "N1",
+ "alignment": "candidate_alignment",
+ "verifiedSigns": 0,
+ "source": {
+  "file": "N1_Mocambique_Atlas_V4.json",
+  "sha256": "69bb415d315c132b47163b21ef8bca7e8a068ce8c0e47636528b04f57dc8dfa5",
+  "bytes": 35441932,
+  "parts": [
+   {
+    "file": "N1_Mocambique_Atlas_V4_northbound.json",
+    "direction": "northbound",
+    "sha256": "7e9364cfaca74c7f946f9cd9207161d463faf0e33b61eba8ec5eb7a40d4ced93"
+   },
+   {
+    "file": "N1_Mocambique_Atlas_V4_southbound.json",
+    "direction": "southbound",
+    "sha256": "d2b0431db5868911bf2fe73326b2e3d0c8ad063f19f4d7c1bd4d0bfb0b7851f7"
+   }
+  ],
+  "osmSnapshotUtc": "2026-12-29T21:22:51Z",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/"
+ },
+ "notes": {
+  "cellId": "segment_id:start_m, metros desde a origem do sentido",
+  "cellStatus": "unknown quando o valor é null; osm_numeric_unverified nos restantes",
+  "everyRecord": "verified_posted_limit_kmh = null; alert_numeric_enabled = false"
+ },
+ "coverage": {
+  "northbound": {
+   "lengthKm": 2591.046,
+   "segments": 883,
+   "cells": 26793,
+   "numericKm": 361.614,
+   "numericCells": 3804,
+   "indexEntries": 2592
+  },
+  "southbound": {
+   "lengthKm": 2591.281,
+   "segments": 872,
+   "cells": 26784,
+   "numericKm": 317.421,
+   "numericCells": 3322,
+   "indexEntries": 2592
+  }
+ },
+ "regions": [
+  {
+   "id": "xai-xai-maxixe",
+   "namePt": "Xai-Xai a Maxixe",
+   "chunkIds": [
+    "n-006",
+    "n-007",
+    "n-008",
+    "n-009",
+    "n-010",
+    "n-011",
+    "s-040",
+    "s-041",
+    "s-042",
+    "s-043",
+    "s-044",
+    "s-045"
+   ]
+  },
+  {
+   "id": "n1",
+   "namePt": "N1 completa",
+   "chunkIds": [
+    "n-000",
+    "n-001",
+    "n-002",
+    "n-003",
+    "n-004",
+    "n-005",
+    "n-006",
+    "n-007",
+    "n-008",
+    "n-009",
+    "n-010",
+    "n-011",
+    "n-012",
+    "n-013",
+    "n-014",
+    "n-015",
+    "n-016",
+    "n-017",
+    "n-018",
+    "n-019",
+    "n-020",
+    "n-021",
+    "n-022",
+    "n-023",
+    "n-024",
+    "n-025",
+    "n-026",
+    "n-027",
+    "n-028",
+    "n-029",
+    "n-030",
+    "n-031",
+    "n-032",
+    "n-033",
+    "n-034",
+    "n-035",
+    "n-036",
+    "n-037",
+    "n-038",
+    "n-039",
+    "n-040",
+    "n-041",
+    "n-042",
+    "n-043",
+    "n-044",
+    "n-045",
+    "n-046",
+    "n-047",
+    "n-048",
+    "n-049",
+    "n-050",
+    "n-051",
+    "n-052",
+    "s-000",
+    "s-001",
+    "s-002",
+    "s-003",
+    "s-004",
+    "s-005",
+    "s-006",
+    "s-007",
+    "s-008",
+    "s-009",
+    "s-010",
+    "s-011",
+    "s-012",
+    "s-013",
+    "s-014",
+    "s-015",
+    "s-016",
+    "s-017",
+    "s-018",
+    "s-019",
+    "s-020",
+    "s-021",
+    "s-022",
+    "s-023",
+    "s-024",
+    "s-025",
+    "s-026",
+    "s-027",
+    "s-028",
+    "s-029",
+    "s-030",
+    "s-031",
+    "s-032",
+    "s-033",
+    "s-034",
+    "s-035",
+    "s-036",
+    "s-037",
+    "s-038",
+    "s-039",
+    "s-040",
+    "s-041",
+    "s-042",
+    "s-043",
+    "s-044",
+    "s-045",
+    "s-046",
+    "s-047",
+    "s-048",
+    "s-049",
+    "s-050",
+    "s-051",
+    "s-052"
+   ]
+  }
+ ],
+ "chunks": [
+  {
+   "chunkId": "n-000",
+   "direction": "northbound",
+   "file": "n-000.json",
+   "bytes": 23559,
+   "sha256": "3d14c9845eb08a9a2dfca58410dd3eb18ef1572e6a5aec7e1f95c11be09d0157",
+   "startM": 0,
+   "endM": 41163.123,
+   "bbox": [
+    32.7078865,
+    -26.864526,
+    32.8329313,
+    -26.5296659
+   ]
+  },
+  {
+   "chunkId": "n-001",
+   "direction": "northbound",
+   "file": "n-001.json",
+   "bytes": 34529,
+   "sha256": "97b2034de4d810bfe0794b1666b0dfad02ec656065400e8877c4b2344b9e0687",
+   "startM": 41163.123,
+   "endM": 81729.852,
+   "bbox": [
+    32.6350754,
+    -26.5296659,
+    32.7078865,
+    -26.2044361
+   ]
+  },
+  {
+   "chunkId": "n-002",
+   "direction": "northbound",
+   "file": "n-002.json",
+   "bytes": 61979,
+   "sha256": "0927eabe67bb08967057c583bcaee5152ed3746023e962ffecbd4b442b0251c4",
+   "startM": 81729.852,
+   "endM": 121995.733,
+   "bbox": [
+    32.5407879,
+    -26.2044361,
+    32.6439777,
+    -25.8975375
+   ]
+  },
+  {
+   "chunkId": "n-003",
+   "direction": "northbound",
+   "file": "n-003.json",
+   "bytes": 78312,
+   "sha256": "32853e3de6c523d7ae34ff0e4063b7dfcbb6dc0c628724803740e2d03282228e",
+   "startM": 121995.733,
+   "endM": 162501.519,
+   "bbox": [
+    32.5636556,
+    -25.8975375,
+    32.6778229,
+    -25.5994181
+   ]
+  },
+  {
+   "chunkId": "n-004",
+   "direction": "northbound",
+   "file": "n-004.json",
+   "bytes": 44916,
+   "sha256": "6a3003b0301602c47f3ce2b0f7507b0b81f97f3e94932a6ab08c71d6678e2814",
+   "startM": 162501.519,
+   "endM": 210457.884,
+   "bbox": [
+    32.6521642,
+    -25.5994181,
+    32.8617964,
+    -25.2732058
+   ]
+  },
+  {
+   "chunkId": "n-005",
+   "direction": "northbound",
+   "file": "n-005.json",
+   "bytes": 27840,
+   "sha256": "599af20d6d2a22d047accc169ada65b08b87f38d1ea5262948ffbea84ec382f5",
+   "startM": 210457.884,
+   "endM": 250625.372,
+   "bbox": [
+    32.804799,
+    -25.2732058,
+    32.9813221,
+    -25.0660176
+   ]
+  },
+  {
+   "chunkId": "n-006",
+   "direction": "northbound",
+   "file": "n-006.json",
+   "bytes": 29661,
+   "sha256": "f8c9694aa7f580b62334fc627e7b42ec66b8b270d7cd54d13b65463ade2e7393",
+   "startM": 250625.372,
+   "endM": 315793.187,
+   "bbox": [
+    32.9813221,
+    -25.0667125,
+    33.5579243,
+    -24.9253121
+   ]
+  },
+  {
+   "chunkId": "n-007",
+   "direction": "northbound",
+   "file": "n-007.json",
+   "bytes": 50418,
+   "sha256": "46bdfcfefdf89319950e34086c5f674e1e97b2766f6de1345ef545f740441d31",
+   "startM": 315793.187,
+   "endM": 382550.612,
+   "bbox": [
+    33.5579243,
+    -25.0573949,
+    34.1160525,
+    -24.9114729
+   ]
+  },
+  {
+   "chunkId": "n-008",
+   "direction": "northbound",
+   "file": "n-008.json",
+   "bytes": 25568,
+   "sha256": "00a5fa3d154712922c30f89fb1a2fe36110b259a41f8c031c4bec174d312a477",
+   "startM": 382550.612,
+   "endM": 460776.591,
+   "bbox": [
+    34.1160525,
+    -24.917105,
+    34.749069,
+    -24.673504
+   ]
+  },
+  {
+   "chunkId": "n-009",
+   "direction": "northbound",
+   "file": "n-009.json",
+   "bytes": 24432,
+   "sha256": "67e7b8b41183b184a11840d8384f5c736b6d7fab6a9bf3cb2a799b51038301e3",
+   "startM": 460776.591,
+   "endM": 504612.247,
+   "bbox": [
+    34.7481217,
+    -24.6851181,
+    35.0559189,
+    -24.4441201
+   ]
+  },
+  {
+   "chunkId": "n-010",
+   "direction": "northbound",
+   "file": "n-010.json",
+   "bytes": 20692,
+   "sha256": "020735ac2a419994e6e0e6ccd81524b9d2e2f7da7246347c40448d277c308baf",
+   "startM": 504612.247,
+   "endM": 547389.542,
+   "bbox": [
+    35.0559189,
+    -24.4441201,
+    35.2385012,
+    -24.1528853
+   ]
+  },
+  {
+   "chunkId": "n-011",
+   "direction": "northbound",
+   "file": "n-011.json",
+   "bytes": 25650,
+   "sha256": "db014b80f3c793beaf1eb6b39c5d7b6a475b7a9add2df0b8debbecce18ff2010",
+   "startM": 547389.542,
+   "endM": 595741.806,
+   "bbox": [
+    35.2158112,
+    -24.1528853,
+    35.3497701,
+    -23.7959572
+   ]
+  },
+  {
+   "chunkId": "n-012",
+   "direction": "northbound",
+   "file": "n-012.json",
+   "bytes": 19338,
+   "sha256": "2d893d44a1e598d95177fae4bf51f9c9eebbbbc3618d0d08117783e32882555c",
+   "startM": 595741.806,
+   "endM": 637031.127,
+   "bbox": [
+    35.2690275,
+    -23.7959572,
+    35.3886194,
+    -23.4622917
+   ]
+  },
+  {
+   "chunkId": "n-013",
+   "direction": "northbound",
+   "file": "n-013.json",
+   "bytes": 25505,
+   "sha256": "0d239bee92daa8348b27aae6e4f146124463fd8af6d4237d9bbe2b32c9637128",
+   "startM": 637031.127,
+   "endM": 685451.815,
+   "bbox": [
+    35.2654528,
+    -23.4622917,
+    35.3838663,
+    -23.055483
+   ]
+  },
+  {
+   "chunkId": "n-014",
+   "direction": "northbound",
+   "file": "n-014.json",
+   "bytes": 14994,
+   "sha256": "edcd6787ea15fc36705a0a6d0fa5aa080bebfff1d8747a5ef55c6d7344f7b019",
+   "startM": 685451.815,
+   "endM": 725871.273,
+   "bbox": [
+    35.1376007,
+    -23.055483,
+    35.2654528,
+    -22.7143672
+   ]
+  },
+  {
+   "chunkId": "n-015",
+   "direction": "northbound",
+   "file": "n-015.json",
+   "bytes": 13300,
+   "sha256": "add1ea6b530158b51a1cb90d35401f58af875d113159e99156fe7f7aa70eba99",
+   "startM": 725871.273,
+   "endM": 766171.357,
+   "bbox": [
+    35.093822,
+    -22.7143672,
+    35.1376007,
+    -22.357867
+   ]
+  },
+  {
+   "chunkId": "n-016",
+   "direction": "northbound",
+   "file": "n-016.json",
+   "bytes": 17374,
+   "sha256": "8b9e5958a9236f419425b161744de273fed459db43dd47a388ef64d75ec064f0",
+   "startM": 766171.357,
+   "endM": 807314.476,
+   "bbox": [
+    35.092434,
+    -22.357867,
+    35.1618196,
+    -22.0043848
+   ]
+  },
+  {
+   "chunkId": "n-017",
+   "direction": "northbound",
+   "file": "n-017.json",
+   "bytes": 23975,
+   "sha256": "5be6ab2606d421c6658de5405f0dc8744e1d8a16b795bcdd08b5a2cae0acbbe4",
+   "startM": 807314.476,
+   "endM": 858042.367,
+   "bbox": [
+    35.0708096,
+    -22.0043848,
+    35.1513464,
+    -21.5724539
+   ]
+  },
+  {
+   "chunkId": "n-018",
+   "direction": "northbound",
+   "file": "n-018.json",
+   "bytes": 19267,
+   "sha256": "a4858469043f52a0e819bd11c35ffa1d923183b75093dc1fdc398313079a2438",
+   "startM": 858042.367,
+   "endM": 920155.706,
+   "bbox": [
+    34.6439998,
+    -21.5724539,
+    35.0708096,
+    -21.1985618
+   ]
+  },
+  {
+   "chunkId": "n-019",
+   "direction": "northbound",
+   "file": "n-019.json",
+   "bytes": 17037,
+   "sha256": "88b5c23f14f9d55f4b166c7301d720b74b4670ee8c38639d67f80b5775c685b4",
+   "startM": 920155.706,
+   "endM": 962700.266,
+   "bbox": [
+    34.3563119,
+    -21.1985618,
+    34.6439998,
+    -20.950756
+   ]
+  },
+  {
+   "chunkId": "n-020",
+   "direction": "northbound",
+   "file": "n-020.json",
+   "bytes": 17862,
+   "sha256": "6f96f2502fec3e95156f6f415b688bbbcc32c8b8ca4534d5a6bd491d65faf175",
+   "startM": 962700.266,
+   "endM": 1008757.906,
+   "bbox": [
+    34.0674823,
+    -20.950756,
+    34.3563119,
+    -20.6438409
+   ]
+  },
+  {
+   "chunkId": "n-021",
+   "direction": "northbound",
+   "file": "n-021.json",
+   "bytes": 17116,
+   "sha256": "c0dec84d1e4dd5c735007e1babb1e842c4d76d26bff42d8a5806902baa39956d",
+   "startM": 1008757.906,
+   "endM": 1060487.471,
+   "bbox": [
+    33.909954,
+    -20.6438409,
+    34.0674823,
+    -20.2181081
+   ]
+  },
+  {
+   "chunkId": "n-022",
+   "direction": "northbound",
+   "file": "n-022.json",
+   "bytes": 25408,
+   "sha256": "2450eab1d39cf6eed5024ca900679c1fa89e2c7f79f1ac2daeb028dbd1ea7e6d",
+   "startM": 1060487.471,
+   "endM": 1107852.202,
+   "bbox": [
+    33.7890862,
+    -20.2181081,
+    33.9135766,
+    -19.8456401
+   ]
+  },
+  {
+   "chunkId": "n-023",
+   "direction": "northbound",
+   "file": "n-023.json",
+   "bytes": 34421,
+   "sha256": "c031f87f839d06a92b3aebf50b9a64e5f5535b6b0dbae4e76d6e736c91304c40",
+   "startM": 1107852.202,
+   "endM": 1173868.327,
+   "bbox": [
+    33.7978469,
+    -19.8456401,
+    33.8752762,
+    -19.3290323
+   ]
+  },
+  {
+   "chunkId": "n-024",
+   "direction": "northbound",
+   "file": "n-024.json",
+   "bytes": 30021,
+   "sha256": "9ef273a92b837d958192fcc809f790ab50d51b16d5b37bac61b38b679329ee41",
+   "startM": 1173868.327,
+   "endM": 1215444.512,
+   "bbox": [
+    33.8311626,
+    -19.3290323,
+    34.0508789,
+    -19.0715735
+   ]
+  },
+  {
+   "chunkId": "n-025",
+   "direction": "northbound",
+   "file": "n-025.json",
+   "bytes": 28627,
+   "sha256": "84a63b5322eb63a54476d55b55ccf25a2b0b0d101742664d4e5076a6764c0cf9",
+   "startM": 1215444.512,
+   "endM": 1259254.555,
+   "bbox": [
+    34.0508789,
+    -19.0715735,
+    34.1330677,
+    -18.7342611
+   ]
+  },
+  {
+   "chunkId": "n-026",
+   "direction": "northbound",
+   "file": "n-026.json",
+   "bytes": 32978,
+   "sha256": "90ff9f52b75553782b4b8871982889b0d1a7076578c7aac27e3f99e1de5d9cb9",
+   "startM": 1259254.555,
+   "endM": 1312504.047,
+   "bbox": [
+    33.9160395,
+    -18.7342611,
+    34.078497,
+    -18.3240092
+   ]
+  },
+  {
+   "chunkId": "n-027",
+   "direction": "northbound",
+   "file": "n-027.json",
+   "bytes": 27389,
+   "sha256": "ca328d721594bb4d6d29c5e5a5650804f4d5cbd78d85cf90e8935a8c7590344e",
+   "startM": 1312504.047,
+   "endM": 1367350.072,
+   "bbox": [
+    33.926031,
+    -18.3240092,
+    34.3149737,
+    -18.1770849
+   ]
+  },
+  {
+   "chunkId": "n-028",
+   "direction": "northbound",
+   "file": "n-028.json",
+   "bytes": 15727,
+   "sha256": "222c5471c5a1567c2d3860f89740ce8987ff0c3a653fa58680eadab8ccbf6cc6",
+   "startM": 1367350.072,
+   "endM": 1409774.508,
+   "bbox": [
+    34.3149737,
+    -18.2343735,
+    34.6761846,
+    -18.1195567
+   ]
+  },
+  {
+   "chunkId": "n-029",
+   "direction": "northbound",
+   "file": "n-029.json",
+   "bytes": 18489,
+   "sha256": "c473b32f7b7d2193be7e62a27dc145e3eb2222b51f16c75ae09c50de62c31902",
+   "startM": 1409774.508,
+   "endM": 1456416.903,
+   "bbox": [
+    34.6761846,
+    -18.1339406,
+    35.0885532,
+    -18.0909465
+   ]
+  },
+  {
+   "chunkId": "n-030",
+   "direction": "northbound",
+   "file": "n-030.json",
+   "bytes": 17076,
+   "sha256": "0b8f7b5988bfa2de0ba052c2a876d08864042ff1f0ac10690c9dadb12e901369",
+   "startM": 1456416.903,
+   "endM": 1500033.263,
+   "bbox": [
+    35.0885532,
+    -18.123169,
+    35.3358588,
+    -17.8562389
+   ]
+  },
+  {
+   "chunkId": "n-031",
+   "direction": "northbound",
+   "file": "n-031.json",
+   "bytes": 25702,
+   "sha256": "a7b258e1632a0be9c97dcb80b431e8bf89624942e11756bbb33c968e290416a9",
+   "startM": 1500033.263,
+   "endM": 1544757.615,
+   "bbox": [
+    35.333481,
+    -17.8562389,
+    35.6634499,
+    -17.6974602
+   ]
+  },
+  {
+   "chunkId": "n-032",
+   "direction": "northbound",
+   "file": "n-032.json",
+   "bytes": 27900,
+   "sha256": "9aefb0d4c36cca25a78b00d8e793ef03227796df6c891875a5429d90d0b4b397",
+   "startM": 1544757.615,
+   "endM": 1594010.848,
+   "bbox": [
+    35.6634499,
+    -17.6974602,
+    36.0771159,
+    -17.5598327
+   ]
+  },
+  {
+   "chunkId": "n-033",
+   "direction": "northbound",
+   "file": "n-033.json",
+   "bytes": 31790,
+   "sha256": "051d00bc59781e0d5c8d93b2c3c994e69996fa5c920ee8b258ea2c6eaa28cb4d",
+   "startM": 1594010.848,
+   "endM": 1650606.233,
+   "bbox": [
+    36.0771159,
+    -17.5705223,
+    36.5826007,
+    -17.5066116
+   ]
+  },
+  {
+   "chunkId": "n-034",
+   "direction": "northbound",
+   "file": "n-034.json",
+   "bytes": 28182,
+   "sha256": "d74a705416c633af4c7917b59f65ee25a3e3b819ca4695e3399c07c356257521",
+   "startM": 1650606.233,
+   "endM": 1704194.876,
+   "bbox": [
+    36.5826007,
+    -17.6011165,
+    36.9917282,
+    -17.4912191
+   ]
+  },
+  {
+   "chunkId": "n-035",
+   "direction": "northbound",
+   "file": "n-035.json",
+   "bytes": 22739,
+   "sha256": "3aa1611dfb183d5c3ef2e92bafb4820d2cbcbc5d10c3da981dbdb695114e4a0d",
+   "startM": 1704194.876,
+   "endM": 1746862.627,
+   "bbox": [
+    36.9774425,
+    -17.4947496,
+    37.062834,
+    -17.1893999
+   ]
+  },
+  {
+   "chunkId": "n-036",
+   "direction": "northbound",
+   "file": "n-036.json",
+   "bytes": 28594,
+   "sha256": "b67011eb07af97579f3b981af1aef20090c2d64e8a6228312512b05f41571389",
+   "startM": 1746862.627,
+   "endM": 1788231.169,
+   "bbox": [
+    36.938484,
+    -17.1893999,
+    37.0025244,
+    -16.8633316
+   ]
+  },
+  {
+   "chunkId": "n-037",
+   "direction": "northbound",
+   "file": "n-037.json",
+   "bytes": 30179,
+   "sha256": "b80e8e77462bb721e4d95da993c56d56c5552c0758820a58afd3291a9c685b6a",
+   "startM": 1788231.169,
+   "endM": 1846376.476,
+   "bbox": [
+    36.9612908,
+    -16.8633316,
+    37.2082958,
+    -16.4260702
+   ]
+  },
+  {
+   "chunkId": "n-038",
+   "direction": "northbound",
+   "file": "n-038.json",
+   "bytes": 25218,
+   "sha256": "319ffb4f9902a51679a482c85a905b37d41df048fc0bf7e50524f44dda458fd3",
+   "startM": 1846376.476,
+   "endM": 1895510.253,
+   "bbox": [
+    37.2016858,
+    -16.4260702,
+    37.3997882,
+    -16.1320302
+   ]
+  },
+  {
+   "chunkId": "n-039",
+   "direction": "northbound",
+   "file": "n-039.json",
+   "bytes": 25094,
+   "sha256": "60810ad60fa37c0022324c5ad16043e3f53998c58f1cb91e825d07bacdac7810",
+   "startM": 1895510.253,
+   "endM": 1942394.972,
+   "bbox": [
+    37.3997882,
+    -16.1320302,
+    37.6186125,
+    -15.8955208
+   ]
+  },
+  {
+   "chunkId": "n-040",
+   "direction": "northbound",
+   "file": "n-040.json",
+   "bytes": 29549,
+   "sha256": "1faae1a0c30df440fb929c0567e7e044a4136a620b5fd670aa8bc2cb832ac85a",
+   "startM": 1942394.972,
+   "endM": 2000996.765,
+   "bbox": [
+    37.6125956,
+    -15.8955208,
+    37.8661005,
+    -15.6362082
+   ]
+  },
+  {
+   "chunkId": "n-041",
+   "direction": "northbound",
+   "file": "n-041.json",
+   "bytes": 20560,
+   "sha256": "e02fb412a4b7bbd2cd64e91b0f69e0d5884e277791d7a777221d52dc729e7b53",
+   "startM": 2000996.765,
+   "endM": 2052253.188,
+   "bbox": [
+    37.8661005,
+    -15.6568298,
+    38.2882279,
+    -15.5037333
+   ]
+  },
+  {
+   "chunkId": "n-042",
+   "direction": "northbound",
+   "file": "n-042.json",
+   "bytes": 17756,
+   "sha256": "b78429449335cd15a7c4ee1c34a164c48aba6abbfb8b4cfbe0999bf0f200f9ab",
+   "startM": 2052253.188,
+   "endM": 2099222.642,
+   "bbox": [
+    38.2882279,
+    -15.5975089,
+    38.6423318,
+    -15.503568
+   ]
+  },
+  {
+   "chunkId": "n-043",
+   "direction": "northbound",
+   "file": "n-043.json",
+   "bytes": 20627,
+   "sha256": "4fc220957d0d9045a08e92d7ca75ec9ae6bac700fe31baaa2426908e31a17ff1",
+   "startM": 2099222.642,
+   "endM": 2142186.118,
+   "bbox": [
+    38.6423318,
+    -15.5101126,
+    38.9681325,
+    -15.3159279
+   ]
+  },
+  {
+   "chunkId": "n-044",
+   "direction": "northbound",
+   "file": "n-044.json",
+   "bytes": 17551,
+   "sha256": "538cdf93b44a70b5b2ba106d2d3a8cbf263d30503b3fdaf36a072ac2a8341dbd",
+   "startM": 2142186.118,
+   "endM": 2182750.589,
+   "bbox": [
+    38.9681325,
+    -15.3159279,
+    39.2521723,
+    -15.1087758
+   ]
+  },
+  {
+   "chunkId": "n-045",
+   "direction": "northbound",
+   "file": "n-045.json",
+   "bytes": 37033,
+   "sha256": "7ff620306abddd774c75d2fce22b86bacdb9f5d126526ebb510398d108da730b",
+   "startM": 2182750.589,
+   "endM": 2272638.441,
+   "bbox": [
+    39.2521723,
+    -15.1339501,
+    39.9810587,
+    -14.9237506
+   ]
+  },
+  {
+   "chunkId": "n-046",
+   "direction": "northbound",
+   "file": "n-046.json",
+   "bytes": 24668,
+   "sha256": "7fae687009fac62b7682fcd4aec437267c6e85c43fef16e917b9c4220fe82cc1",
+   "startM": 2272638.441,
+   "endM": 2324687.961,
+   "bbox": [
+    39.8868472,
+    -14.9237506,
+    39.9810587,
+    -14.4915474
+   ]
+  },
+  {
+   "chunkId": "n-047",
+   "direction": "northbound",
+   "file": "n-047.json",
+   "bytes": 20918,
+   "sha256": "ea4e4d2e54d44a66d43440a4b733e4ea227994c85c686aa5a516e90c67fb918b",
+   "startM": 2324687.961,
+   "endM": 2369911.652,
+   "bbox": [
+    39.8786437,
+    -14.4915474,
+    39.9200168,
+    -14.1147292
+   ]
+  },
+  {
+   "chunkId": "n-048",
+   "direction": "northbound",
+   "file": "n-048.json",
+   "bytes": 22627,
+   "sha256": "df1fd28907bc07c36386d1f76a2265232596a2e7cbc289ea22a24d0b62ba595f",
+   "startM": 2369911.652,
+   "endM": 2419263.811,
+   "bbox": [
+    39.8321861,
+    -14.1147292,
+    39.9544454,
+    -13.7121507
+   ]
+  },
+  {
+   "chunkId": "n-049",
+   "direction": "northbound",
+   "file": "n-049.json",
+   "bytes": 26196,
+   "sha256": "a7f653d1f96af771454bf9a651c4b23f88b826f1129acbe72aba4884cd4fb120",
+   "startM": 2419263.811,
+   "endM": 2472521.687,
+   "bbox": [
+    39.7762393,
+    -13.7121507,
+    39.8510546,
+    -13.2961766
+   ]
+  },
+  {
+   "chunkId": "n-050",
+   "direction": "northbound",
+   "file": "n-050.json",
+   "bytes": 33916,
+   "sha256": "c7cda5acfb4003e3e6fd5a060f57c7dc1a19fea9e4cb9fe342a09566591c1aa7",
+   "startM": 2472521.687,
+   "endM": 2542637.464,
+   "bbox": [
+    39.8125304,
+    -13.2961766,
+    40.2508566,
+    -13.1043792
+   ]
+  },
+  {
+   "chunkId": "n-051",
+   "direction": "northbound",
+   "file": "n-051.json",
+   "bytes": 23179,
+   "sha256": "3f969abf64141b102340e2f97e25771ba729f9b569f22d340ac0338ba097cb0f",
+   "startM": 2542637.464,
+   "endM": 2586203.939,
+   "bbox": [
+    40.2508566,
+    -13.1400262,
+    40.5332167,
+    -12.99733
+   ]
+  },
+  {
+   "chunkId": "n-052",
+   "direction": "northbound",
+   "file": "n-052.json",
+   "bytes": 3726,
+   "sha256": "4384e6aeebd2f9eca8015c9815ef7f1622e192269cbe4f7b4f118e1e5e8f0f7c",
+   "startM": 2586203.939,
+   "endM": 2591045.548,
+   "bbox": [
+    40.5046982,
+    -12.99733,
+    40.5301059,
+    -12.9668191
+   ]
+  },
+  {
+   "chunkId": "s-000",
+   "direction": "southbound",
+   "file": "s-000.json",
+   "bytes": 24977,
+   "sha256": "cc091589fa0f3e99c7d8d095e3bc5c05dbaef073bcaf12eec03d89aaeae79f08",
+   "startM": 0,
+   "endM": 48418.033,
+   "bbox": [
+    40.2508566,
+    -13.1400262,
+    40.5332167,
+    -12.9668191
+   ]
+  },
+  {
+   "chunkId": "s-001",
+   "direction": "southbound",
+   "file": "s-001.json",
+   "bytes": 19477,
+   "sha256": "41c72127113e48390bb856aed2e85c33497d434caa0ecece6bbf9d3d055411c9",
+   "startM": 48418.033,
+   "endM": 93099.098,
+   "bbox": [
+    39.8730325,
+    -13.1478568,
+    40.2508566,
+    -13.1043792
+   ]
+  },
+  {
+   "chunkId": "s-002",
+   "direction": "southbound",
+   "file": "s-002.json",
+   "bytes": 19767,
+   "sha256": "072ed5dbb376c1549de9679348be7332590e745f30f70de0b91cd0c00229ba35",
+   "startM": 93099.098,
+   "endM": 136568.343,
+   "bbox": [
+    39.7762393,
+    -13.4327293,
+    39.8746607,
+    -13.1059616
+   ]
+  },
+  {
+   "chunkId": "s-003",
+   "direction": "southbound",
+   "file": "s-003.json",
+   "bytes": 29617,
+   "sha256": "c3055785c30889c693b3758089632b0d00cb8d6bb028d8f5565e238d14430652",
+   "startM": 136568.343,
+   "endM": 207504.615,
+   "bbox": [
+    39.7781414,
+    -14.002122,
+    39.9544454,
+    -13.4327293
+   ]
+  },
+  {
+   "chunkId": "s-004",
+   "direction": "southbound",
+   "file": "s-004.json",
+   "bytes": 26060,
+   "sha256": "52e821a1348e2bd5d3b8865778b9ce37c0ec0b0074aa40c421e82228c2deaf4a",
+   "startM": 207504.615,
+   "endM": 262283.825,
+   "bbox": [
+    39.8786437,
+    -14.4565153,
+    39.9529825,
+    -14.002122
+   ]
+  },
+  {
+   "chunkId": "s-005",
+   "direction": "southbound",
+   "file": "s-005.json",
+   "bytes": 16184,
+   "sha256": "c55e4a5fd14e05bff745e4736e880a19ce4b627cf154c62f4773c700335ec86f",
+   "startM": 262283.825,
+   "endM": 302610.059,
+   "bbox": [
+    39.8868472,
+    -14.7916601,
+    39.9671406,
+    -14.4565153
+   ]
+  },
+  {
+   "chunkId": "s-006",
+   "direction": "southbound",
+   "file": "s-006.json",
+   "bytes": 39674,
+   "sha256": "f196d692869dca7782bb3de8194a31da4a844f48169a28ac2bd0896bab8d54b2",
+   "startM": 302610.059,
+   "endM": 404577.901,
+   "bbox": [
+    39.2846551,
+    -15.1339501,
+    39.9812792,
+    -14.7916601
+   ]
+  },
+  {
+   "chunkId": "s-007",
+   "direction": "southbound",
+   "file": "s-007.json",
+   "bytes": 21443,
+   "sha256": "6c0dc1e7c6bec806006a48de5e6b03983b4f5602b48c5e003aa61bb712188ba5",
+   "startM": 404577.901,
+   "endM": 448747.356,
+   "bbox": [
+    38.9686875,
+    -15.3157236,
+    39.2846551,
+    -15.1087758
+   ]
+  },
+  {
+   "chunkId": "s-008",
+   "direction": "southbound",
+   "file": "s-008.json",
+   "bytes": 19712,
+   "sha256": "506ff54c5db6eea2d0b3b635ea8fa45b59d3189b393c714207ff1cf8afcc7330",
+   "startM": 448747.356,
+   "endM": 491729.135,
+   "bbox": [
+    38.642651,
+    -15.509844,
+    38.9686875,
+    -15.3157236
+   ]
+  },
+  {
+   "chunkId": "s-009",
+   "direction": "southbound",
+   "file": "s-009.json",
+   "bytes": 17231,
+   "sha256": "65648b74968fef9139f084430891a357f90505016234edbd3e15339c0b087e97",
+   "startM": 491729.135,
+   "endM": 538743.996,
+   "bbox": [
+    38.2882279,
+    -15.5975089,
+    38.642651,
+    -15.503568
+   ]
+  },
+  {
+   "chunkId": "s-010",
+   "direction": "southbound",
+   "file": "s-010.json",
+   "bytes": 18582,
+   "sha256": "22ab085558ea7a7fa9e82fcb6b4bac7bddd9be545c647bf2d316321b3917e2b9",
+   "startM": 538743.996,
+   "endM": 589769.691,
+   "bbox": [
+    37.8676868,
+    -15.6554257,
+    38.2882279,
+    -15.5037333
+   ]
+  },
+  {
+   "chunkId": "s-011",
+   "direction": "southbound",
+   "file": "s-011.json",
+   "bytes": 22862,
+   "sha256": "6f21d6610c04aa110d48b82a483828d5a7bdefd427ee462fb38336b3a49787c4",
+   "startM": 589769.691,
+   "endM": 633242.867,
+   "bbox": [
+    37.6135182,
+    -15.773685,
+    37.8676868,
+    -15.6362082
+   ]
+  },
+  {
+   "chunkId": "s-012",
+   "direction": "southbound",
+   "file": "s-012.json",
+   "bytes": 29141,
+   "sha256": "4f53302b05627e9d428f5551e805d7a9d2a9ae312682188ff62ca3dd6d6bb469",
+   "startM": 633242.867,
+   "endM": 695317.689,
+   "bbox": [
+    37.4008526,
+    -16.1309029,
+    37.6428414,
+    -15.773685
+   ]
+  },
+  {
+   "chunkId": "s-013",
+   "direction": "southbound",
+   "file": "s-013.json",
+   "bytes": 20112,
+   "sha256": "da56cebbd5716a4407a79097b031ba7a1d7ef9feba94aee37a049c0be2283d81",
+   "startM": 695317.689,
+   "endM": 737794.382,
+   "bbox": [
+    37.2065145,
+    -16.367328,
+    37.4008526,
+    -16.1309029
+   ]
+  },
+  {
+   "chunkId": "s-014",
+   "direction": "southbound",
+   "file": "s-014.json",
+   "bytes": 26867,
+   "sha256": "ac92d2b4e77976076e44599d2e56053c8245f0d6254d79c50d4f41d62d8dafe3",
+   "startM": 737794.382,
+   "endM": 797380.865,
+   "bbox": [
+    36.9887911,
+    -16.8261618,
+    37.2132066,
+    -16.367328
+   ]
+  },
+  {
+   "chunkId": "s-015",
+   "direction": "southbound",
+   "file": "s-015.json",
+   "bytes": 30299,
+   "sha256": "3e6ec046e22dd08f3574225aa3378394f97ef4d78ded2d7354edb05d54536736",
+   "startM": 797380.865,
+   "endM": 837624.811,
+   "bbox": [
+    36.938484,
+    -17.1393,
+    37.0025244,
+    -16.8261618
+   ]
+  },
+  {
+   "chunkId": "s-016",
+   "direction": "southbound",
+   "file": "s-016.json",
+   "bytes": 21755,
+   "sha256": "4a81dc90087b8443fc2317198892cc0da13112679f1279a2d161af21fea59407",
+   "startM": 837624.811,
+   "endM": 883061.253,
+   "bbox": [
+    36.9588929,
+    -17.4929011,
+    37.062834,
+    -17.1393
+   ]
+  },
+  {
+   "chunkId": "s-017",
+   "direction": "southbound",
+   "file": "s-017.json",
+   "bytes": 25824,
+   "sha256": "6ff495035e136d4d7d49fa57bfc1eb128c96a6b115b8e1d61847cd56fb3c3369",
+   "startM": 883061.253,
+   "endM": 926986.422,
+   "bbox": [
+    36.708893,
+    -17.6011165,
+    37.0243885,
+    -17.4893325
+   ]
+  },
+  {
+   "chunkId": "s-018",
+   "direction": "southbound",
+   "file": "s-018.json",
+   "bytes": 20174,
+   "sha256": "bffdaf334e1928ada311bc6a25cb247429be7a7db21266549b53d62df7a205df",
+   "startM": 926986.422,
+   "endM": 971361.43,
+   "bbox": [
+    36.2966386,
+    -17.5785381,
+    36.708893,
+    -17.5274171
+   ]
+  },
+  {
+   "chunkId": "s-019",
+   "direction": "southbound",
+   "file": "s-019.json",
+   "bytes": 26212,
+   "sha256": "1cf2e619c8359a5b562a5255893a104dae99a69fa2a565782b417389ab5ed858",
+   "startM": 971361.43,
+   "endM": 1012331.145,
+   "bbox": [
+    35.943769,
+    -17.5951338,
+    36.2966386,
+    -17.5066116
+   ]
+  },
+  {
+   "chunkId": "s-020",
+   "direction": "southbound",
+   "file": "s-020.json",
+   "bytes": 25037,
+   "sha256": "67c3db45c7a640722499f5f9f28a8c3a5090468ebb938042d9650dac55f25175",
+   "startM": 1012331.145,
+   "endM": 1057455.403,
+   "bbox": [
+    35.5782323,
+    -17.7353131,
+    35.943769,
+    -17.5908598
+   ]
+  },
+  {
+   "chunkId": "s-021",
+   "direction": "southbound",
+   "file": "s-021.json",
+   "bytes": 22845,
+   "sha256": "99ac8e37fdc76ecf3306a3d22519bba1e44724c63bd76dacac1e763d2d90ae21",
+   "startM": 1057455.403,
+   "endM": 1097682.29,
+   "bbox": [
+    35.3172352,
+    -17.9106435,
+    35.5782323,
+    -17.7344777
+   ]
+  },
+  {
+   "chunkId": "s-022",
+   "direction": "southbound",
+   "file": "s-022.json",
+   "bytes": 18522,
+   "sha256": "5d77686ac41937051c4f3e65ae28add4bcc78f94c25ebcf950bf3dc4ce607f14",
+   "startM": 1097682.29,
+   "endM": 1147585.065,
+   "bbox": [
+    34.9771899,
+    -18.1339406,
+    35.3172352,
+    -17.9106435
+   ]
+  },
+  {
+   "chunkId": "s-023",
+   "direction": "southbound",
+   "file": "s-023.json",
+   "bytes": 17514,
+   "sha256": "8c28661bd258e5ec6a6d379a3ff013097b0b89b365d61d6d888e39bf034b6eb8",
+   "startM": 1147585.065,
+   "endM": 1191580.853,
+   "bbox": [
+    34.5882026,
+    -18.1564381,
+    34.9771899,
+    -18.0909465
+   ]
+  },
+  {
+   "chunkId": "s-024",
+   "direction": "southbound",
+   "file": "s-024.json",
+   "bytes": 22896,
+   "sha256": "a2ec1d18096eaf249ba7a82dca37b1846e2ae2cc056913dd21cd5135bde166b6",
+   "startM": 1191580.853,
+   "endM": 1249887.786,
+   "bbox": [
+    34.1192375,
+    -18.2504689,
+    34.5882026,
+    -18.1564381
+   ]
+  },
+  {
+   "chunkId": "s-025",
+   "direction": "southbound",
+   "file": "s-025.json",
+   "bytes": 30196,
+   "sha256": "3439c7022e664dcf13aaa91d1a7e4343505935baa0f9da4cd352e269a5ffb5a2",
+   "startM": 1249887.786,
+   "endM": 1309005.941,
+   "bbox": [
+    33.9160395,
+    -18.564316,
+    34.1192375,
+    -18.1772326
+   ]
+  },
+  {
+   "chunkId": "s-026",
+   "direction": "southbound",
+   "file": "s-026.json",
+   "bytes": 32506,
+   "sha256": "e79f089807157e7b25ce7bb92bb3113beee3ac187c041eb37a84488ffbfecf52",
+   "startM": 1309005.941,
+   "endM": 1356772.172,
+   "bbox": [
+    34.0125226,
+    -18.9342748,
+    34.1330677,
+    -18.564316
+   ]
+  },
+  {
+   "chunkId": "s-027",
+   "direction": "southbound",
+   "file": "s-027.json",
+   "bytes": 32212,
+   "sha256": "9e68c41fdd2037e91e83448cffdbef81badb8f66f14625ec2975ebaf7901a9c5",
+   "startM": 1356772.172,
+   "endM": 1398416.11,
+   "bbox": [
+    33.9336251,
+    -19.2062186,
+    34.133002,
+    -18.9342748
+   ]
+  },
+  {
+   "chunkId": "s-028",
+   "direction": "southbound",
+   "file": "s-028.json",
+   "bytes": 41050,
+   "sha256": "2bd494dd215c1c7bc19d4b621cbf9111d24e8053159bc5d5cda1aa0a8ddec2af",
+   "startM": 1398416.11,
+   "endM": 1472353.018,
+   "bbox": [
+    33.8008551,
+    -19.7649785,
+    33.9336251,
+    -19.2062186
+   ]
+  },
+  {
+   "chunkId": "s-029",
+   "direction": "southbound",
+   "file": "s-029.json",
+   "bytes": 22569,
+   "sha256": "9f2ffa98e30c48b2a1f9a3e2a39ac4a83ee79e822f4e5bb6b08daacefea57598",
+   "startM": 1472353.018,
+   "endM": 1513984.178,
+   "bbox": [
+    33.7890862,
+    -20.0844207,
+    33.8729578,
+    -19.7649785
+   ]
+  },
+  {
+   "chunkId": "s-030",
+   "direction": "southbound",
+   "file": "s-030.json",
+   "bytes": 26336,
+   "sha256": "52da9ddda5a150e75a7727f3c1d28e37f2fe8baf7ca49145e710a9d1422cc605",
+   "startM": 1513984.178,
+   "endM": 1582199.217,
+   "bbox": [
+    33.8677168,
+    -20.6435238,
+    34.0668148,
+    -20.0844207
+   ]
+  },
+  {
+   "chunkId": "s-031",
+   "direction": "southbound",
+   "file": "s-031.json",
+   "bytes": 18701,
+   "sha256": "2f3d8018205bdeb3ab52ffa4556faebb01462388a4918275445474125a2c39b6",
+   "startM": 1582199.217,
+   "endM": 1628292.379,
+   "bbox": [
+    34.0668148,
+    -20.9505387,
+    34.3559767,
+    -20.6435238
+   ]
+  },
+  {
+   "chunkId": "s-032",
+   "direction": "southbound",
+   "file": "s-032.json",
+   "bytes": 17936,
+   "sha256": "c937a1dfda9f4ae90fb4dea59ccdf1dce3334de89a8eda5608289bc562f52fed",
+   "startM": 1628292.379,
+   "endM": 1670851.102,
+   "bbox": [
+    34.3559767,
+    -21.1984682,
+    34.6437479,
+    -20.9505387
+   ]
+  },
+  {
+   "chunkId": "s-033",
+   "direction": "southbound",
+   "file": "s-033.json",
+   "bytes": 20977,
+   "sha256": "4f99b115a68b3088db56fa838224525027a91de1f63bac5277c2f5f878622096",
+   "startM": 1670851.102,
+   "endM": 1732992.553,
+   "bbox": [
+    34.6437479,
+    -21.5724539,
+    35.0708096,
+    -21.1984682
+   ]
+  },
+  {
+   "chunkId": "s-034",
+   "direction": "southbound",
+   "file": "s-034.json",
+   "bytes": 23001,
+   "sha256": "41c8e89eecbe6944fa258b76999150348a8ec3cb64dfcec887f39a81b25e2d5b",
+   "startM": 1732992.553,
+   "endM": 1782705.361,
+   "bbox": [
+    35.0708096,
+    -21.9972783,
+    35.1451682,
+    -21.5724539
+   ]
+  },
+  {
+   "chunkId": "s-035",
+   "direction": "southbound",
+   "file": "s-035.json",
+   "bytes": 19046,
+   "sha256": "6525766ba19bad36e880e0addc75db008dd6a3d108f1ca3df99ba23f8a3376c9",
+   "startM": 1782705.361,
+   "endM": 1823342.747,
+   "bbox": [
+    35.092711,
+    -22.3445015,
+    35.1618196,
+    -21.9972783
+   ]
+  },
+  {
+   "chunkId": "s-036",
+   "direction": "southbound",
+   "file": "s-036.json",
+   "bytes": 15547,
+   "sha256": "f630cfdc7a04e07f2b291e9b5a2c4f8190b6f3992d419cab66de986fd0561da5",
+   "startM": 1823342.747,
+   "endM": 1865163.647,
+   "bbox": [
+    35.092434,
+    -22.7143672,
+    35.1376007,
+    -22.3445015
+   ]
+  },
+  {
+   "chunkId": "s-037",
+   "direction": "southbound",
+   "file": "s-037.json",
+   "bytes": 15844,
+   "sha256": "2226c74bd13edd5dc1801140d58be92dddebbd7c7be15a0c5f465593dce2222b",
+   "startM": 1865163.647,
+   "endM": 1905583.105,
+   "bbox": [
+    35.1376007,
+    -23.055483,
+    35.2654528,
+    -22.7143672
+   ]
+  },
+  {
+   "chunkId": "s-038",
+   "direction": "southbound",
+   "file": "s-038.json",
+   "bytes": 23027,
+   "sha256": "8f35d666bf6fea4b81d955f5aa7d9ed64917ca96ecb72c45cc2250a397935a00",
+   "startM": 1905583.105,
+   "endM": 1948633.208,
+   "bbox": [
+    35.2654528,
+    -23.4141123,
+    35.3838663,
+    -23.055483
+   ]
+  },
+  {
+   "chunkId": "s-039",
+   "direction": "southbound",
+   "file": "s-039.json",
+   "bytes": 23279,
+   "sha256": "9dbd98f82e46eac991fc32ce2e8fe22e77ab60a7c4cfe04f58b2eaf943727a70",
+   "startM": 1948633.208,
+   "endM": 1995176.82,
+   "bbox": [
+    35.2690275,
+    -23.7953038,
+    35.3886194,
+    -23.4141123
+   ]
+  },
+  {
+   "chunkId": "s-040",
+   "direction": "southbound",
+   "file": "s-040.json",
+   "bytes": 27099,
+   "sha256": "db911bbc3c6c5e06300cdb3364f7f496be13dc95cc0ca2634ffd0d993cd048aa",
+   "startM": 1995176.82,
+   "endM": 2043645.378,
+   "bbox": [
+    35.2158112,
+    -24.1528853,
+    35.3497701,
+    -23.7953038
+   ]
+  },
+  {
+   "chunkId": "s-041",
+   "direction": "southbound",
+   "file": "s-041.json",
+   "bytes": 21661,
+   "sha256": "c3be1266da0a5e988f86f9de28a41a1ecde9f36d209861bfc2e422bcd2dbd81c",
+   "startM": 2043645.378,
+   "endM": 2086422.673,
+   "bbox": [
+    35.0559189,
+    -24.4441201,
+    35.2385012,
+    -24.1528853
+   ]
+  },
+  {
+   "chunkId": "s-042",
+   "direction": "southbound",
+   "file": "s-042.json",
+   "bytes": 24245,
+   "sha256": "ac7f4cf683a8f837313a49b0317ba9aa963c1c9514850094ebecc3b397934a35",
+   "startM": 2086422.673,
+   "endM": 2129433.317,
+   "bbox": [
+    34.7491422,
+    -24.6777569,
+    35.0559189,
+    -24.4441201
+   ]
+  },
+  {
+   "chunkId": "s-043",
+   "direction": "southbound",
+   "file": "s-043.json",
+   "bytes": 17666,
+   "sha256": "5eb8ed1be81c608938bffcf97ed2410e633aad777b364646168733b7847c33c5",
+   "startM": 2129433.317,
+   "endM": 2186537.219,
+   "bbox": [
+    34.278515,
+    -24.821378,
+    34.7491422,
+    -24.673504
+   ]
+  },
+  {
+   "chunkId": "s-044",
+   "direction": "southbound",
+   "file": "s-044.json",
+   "bytes": 26611,
+   "sha256": "b4125dca93757aee2bff25c447072795a42641e4dc1a7e76c78741c86b6a9904",
+   "startM": 2186537.219,
+   "endM": 2245829.42,
+   "bbox": [
+    33.7973733,
+    -25.0181657,
+    34.278515,
+    -24.821378
+   ]
+  },
+  {
+   "chunkId": "s-045",
+   "direction": "southbound",
+   "file": "s-045.json",
+   "bytes": 48184,
+   "sha256": "df858c8872c060a10ba77e3cccf3f907f3ced7e7df6f10366d36d1a436d63508",
+   "startM": 2245829.42,
+   "endM": 2304330.378,
+   "bbox": [
+    33.2959992,
+    -25.0573949,
+    33.7973733,
+    -24.9253121
+   ]
+  },
+  {
+   "chunkId": "s-046",
+   "direction": "southbound",
+   "file": "s-046.json",
+   "bytes": 21685,
+   "sha256": "0c86446ae59445ce01c94fa1f7520a02b1e07527165e286010fee3cf2651ab21",
+   "startM": 2304330.378,
+   "endM": 2346384.76,
+   "bbox": [
+    32.9222536,
+    -25.0675145,
+    33.2959992,
+    -24.9501467
+   ]
+  },
+  {
+   "chunkId": "s-047",
+   "direction": "southbound",
+   "file": "s-047.json",
+   "bytes": 30217,
+   "sha256": "7f872a22ab5e7187421af8c8c24de65950fde3fb380d05e8fc20c9fd56191079",
+   "startM": 2346384.76,
+   "endM": 2390115.602,
+   "bbox": [
+    32.804799,
+    -25.3443872,
+    32.9222536,
+    -25.0667415
+   ]
+  },
+  {
+   "chunkId": "s-048",
+   "direction": "southbound",
+   "file": "s-048.json",
+   "bytes": 46907,
+   "sha256": "7aa250501889e694826a459f86a40044ef2145733b042fed1b82eb0055cf517d",
+   "startM": 2390115.602,
+   "endM": 2431075.809,
+   "bbox": [
+    32.6521642,
+    -25.621286,
+    32.8122783,
+    -25.3443872
+   ]
+  },
+  {
+   "chunkId": "s-049",
+   "direction": "southbound",
+   "file": "s-049.json",
+   "bytes": 75817,
+   "sha256": "c6f2a817b49933c3bfb04324ac2abbc1e2aef44753a13eabd8e991788ab5420b",
+   "startM": 2431075.809,
+   "endM": 2471141.048,
+   "bbox": [
+    32.5637592,
+    -25.9156599,
+    32.6778229,
+    -25.621286
+   ]
+  },
+  {
+   "chunkId": "s-050",
+   "direction": "southbound",
+   "file": "s-050.json",
+   "bytes": 58562,
+   "sha256": "f6eaa6b2982b080b6eec64b5366434da9627474349cf8dec52ecc0f609b54eb3",
+   "startM": 2471141.048,
+   "endM": 2512100.868,
+   "bbox": [
+    32.5388794,
+    -26.2274155,
+    32.6439777,
+    -25.9156599
+   ]
+  },
+  {
+   "chunkId": "s-051",
+   "direction": "southbound",
+   "file": "s-051.json",
+   "bytes": 37208,
+   "sha256": "bf9475c60c22282a658317dfb750799d3f85f9a037d97d973cb23d38154374c6",
+   "startM": 2512100.868,
+   "endM": 2558547.85,
+   "bbox": [
+    32.6350754,
+    -26.5927883,
+    32.7432738,
+    -26.2274155
+   ]
+  },
+  {
+   "chunkId": "s-052",
+   "direction": "southbound",
+   "file": "s-052.json",
+   "bytes": 22142,
+   "sha256": "a591f6100aaf61c3613d00f099f4cf11d304371496fa816b35d10e2f575fa0c6",
+   "startM": 2558547.85,
+   "endM": 2591280.779,
+   "bbox": [
+    32.7432738,
+    -26.864526,
+    32.8332004,
+    -26.5927883
+   ]
+  }
+ ]
+}

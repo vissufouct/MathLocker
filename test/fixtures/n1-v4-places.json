@@ -1,0 +1,510 @@
+{
+ "note": "REAL cells copied from N1_Mocambique_Atlas_V4 (near_place). OSM references, not speed limits.",
+ "sourceSha256": "69bb415d315c132b47163b21ef8bca7e8a068ce8c0e47636528b04f57dc8dfa5",
+ "cells": [
+  {
+   "place": "Xai-Xai",
+   "direction": "northbound",
+   "cellId": "N-0398:325400",
+   "startM": 325400,
+   "endM": 325500,
+   "midLonLat": [
+    33.6361583,
+    -25.0346386
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Xai-Xai",
+   "direction": "northbound",
+   "cellId": "N-0398:326600",
+   "startM": 326600,
+   "endM": 326625.593,
+   "midLonLat": [
+    33.6422699,
+    -25.0435086
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Xai-Xai",
+   "direction": "northbound",
+   "cellId": "N-0400:327700",
+   "startM": 327700,
+   "endM": 327800,
+   "midLonLat": [
+    33.6482502,
+    -25.0521778
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "northbound",
+   "cellId": "N-0410:388800",
+   "startM": 388800,
+   "endM": 388900,
+   "midLonLat": [
+    34.1763721,
+    -24.9100629
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "northbound",
+   "cellId": "N-0410:389900",
+   "startM": 389900,
+   "endM": 390000,
+   "midLonLat": [
+    34.1847049,
+    -24.9161282
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "northbound",
+   "cellId": "N-0410:392000",
+   "startM": 392000,
+   "endM": 392100,
+   "midLonLat": [
+    34.2015043,
+    -24.9088389
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "northbound",
+   "cellId": "N-0415:423800",
+   "startM": 423800,
+   "endM": 423900,
+   "midLonLat": [
+    34.4368691,
+    -24.7266251
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "northbound",
+   "cellId": "N-0415:424900",
+   "startM": 424900,
+   "endM": 425000,
+   "midLonLat": [
+    34.4466152,
+    -24.7222104
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "northbound",
+   "cellId": "N-0415:426000",
+   "startM": 426000,
+   "endM": 426100,
+   "midLonLat": [
+    34.4564065,
+    -24.7178796
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "northbound",
+   "cellId": "N-0415:455500",
+   "startM": 455500,
+   "endM": 455600,
+   "midLonLat": [
+    34.7326885,
+    -24.711685
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "northbound",
+   "cellId": "N-0415:456600",
+   "startM": 456600,
+   "endM": 456700,
+   "midLonLat": [
+    34.7418854,
+    -24.7169137
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "northbound",
+   "cellId": "N-0415:458200",
+   "startM": 458200,
+   "endM": 458300,
+   "midLonLat": [
+    34.7470663,
+    -24.7075462
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Inharrime",
+   "direction": "northbound",
+   "cellId": "N-0439:498900",
+   "startM": 498900,
+   "endM": 499000,
+   "midLonLat": [
+    35.0211869,
+    -24.4832898
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Inharrime",
+   "direction": "northbound",
+   "cellId": "N-0439:499900",
+   "startM": 499900,
+   "endM": 500000,
+   "midLonLat": [
+    35.027311,
+    -24.4762766
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Inharrime",
+   "direction": "northbound",
+   "cellId": "N-0439:500800",
+   "startM": 500800,
+   "endM": 500900,
+   "midLonLat": [
+    35.0320632,
+    -24.469436
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Lindela",
+   "direction": "northbound",
+   "cellId": "N-0458:555400",
+   "startM": 555400,
+   "endM": 555500,
+   "midLonLat": [
+    35.2691191,
+    -24.1013428
+   ],
+   "osmReferenceKmh": 80.0
+  },
+  {
+   "place": "Lindela",
+   "direction": "northbound",
+   "cellId": "N-0459:556900",
+   "startM": 556900,
+   "endM": 557000,
+   "midLonLat": [
+    35.2712758,
+    -24.0894243
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Lindela",
+   "direction": "northbound",
+   "cellId": "N-0459:557900",
+   "startM": 557900,
+   "endM": 558000,
+   "midLonLat": [
+    35.2703513,
+    -24.0806931
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Maxixe",
+   "direction": "northbound",
+   "cellId": "N-0461:583500",
+   "startM": 583500,
+   "endM": 583600,
+   "midLonLat": [
+    35.3443909,
+    -23.8708195
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Maxixe",
+   "direction": "northbound",
+   "cellId": "N-0464:584700",
+   "startM": 584700,
+   "endM": 584800,
+   "midLonLat": [
+    35.349368,
+    -23.8619489
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Maxixe",
+   "direction": "northbound",
+   "cellId": "N-0465:585900",
+   "startM": 585900,
+   "endM": 586000,
+   "midLonLat": [
+    35.3467627,
+    -23.8515818
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Xai-Xai",
+   "direction": "southbound",
+   "cellId": "S-0486:2263200",
+   "startM": 2263200,
+   "endM": 2263300,
+   "midLonLat": [
+    33.6484285,
+    -25.0524426
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Xai-Xai",
+   "direction": "southbound",
+   "cellId": "S-0487:2264400",
+   "startM": 2264400,
+   "endM": 2264408.889,
+   "midLonLat": [
+    33.64236,
+    -25.0436404
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Xai-Xai",
+   "direction": "southbound",
+   "cellId": "S-0488:2265500",
+   "startM": 2265500,
+   "endM": 2265600,
+   "midLonLat": [
+    33.6363375,
+    -25.0349028
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "southbound",
+   "cellId": "S-0476:2199000",
+   "startM": 2199000,
+   "endM": 2199100,
+   "midLonLat": [
+    34.2011024,
+    -24.9092968
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "southbound",
+   "cellId": "S-0476:2201000",
+   "startM": 2201000,
+   "endM": 2201100,
+   "midLonLat": [
+    34.1850311,
+    -24.9162335
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chidenguele",
+   "direction": "southbound",
+   "cellId": "S-0476:2202200",
+   "startM": 2202200,
+   "endM": 2202300,
+   "midLonLat": [
+    34.1759338,
+    -24.9096334
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "southbound",
+   "cellId": "S-0471:2164900",
+   "startM": 2164900,
+   "endM": 2165000,
+   "midLonLat": [
+    34.4567175,
+    -24.7177424
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "southbound",
+   "cellId": "S-0471:2166000",
+   "startM": 2166000,
+   "endM": 2166100,
+   "midLonLat": [
+    34.4469254,
+    -24.7220717
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Chissibuca",
+   "direction": "southbound",
+   "cellId": "S-0471:2167100",
+   "startM": 2167100,
+   "endM": 2167200,
+   "midLonLat": [
+    34.4371778,
+    -24.7264837
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "southbound",
+   "cellId": "S-0471:2132700",
+   "startM": 2132700,
+   "endM": 2132800,
+   "midLonLat": [
+    34.7469679,
+    -24.7072451
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "southbound",
+   "cellId": "S-0471:2134300",
+   "startM": 2134300,
+   "endM": 2134400,
+   "midLonLat": [
+    34.7422268,
+    -24.7169566
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Quissico",
+   "direction": "southbound",
+   "cellId": "S-0471:2135400",
+   "startM": 2135400,
+   "endM": 2135500,
+   "midLonLat": [
+    34.7329763,
+    -24.711859
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Inharrime",
+   "direction": "southbound",
+   "cellId": "S-0447:2090100",
+   "startM": 2090100,
+   "endM": 2090200,
+   "midLonLat": [
+    35.0322466,
+    -24.46917
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Inharrime",
+   "direction": "southbound",
+   "cellId": "S-0447:2091000",
+   "startM": 2091000,
+   "endM": 2091100,
+   "midLonLat": [
+    35.0274964,
+    -24.4760118
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Inharrime",
+   "direction": "southbound",
+   "cellId": "S-0447:2092000",
+   "startM": 2092000,
+   "endM": 2092100,
+   "midLonLat": [
+    35.021426,
+    -24.4830633
+   ],
+   "osmReferenceKmh": 60.0
+  },
+  {
+   "place": "Lindela",
+   "direction": "southbound",
+   "cellId": "S-0427:2033000",
+   "startM": 2033000,
+   "endM": 2033100,
+   "midLonLat": [
+    35.2704028,
+    -24.0803826
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Lindela",
+   "direction": "southbound",
+   "cellId": "S-0427:2034100",
+   "startM": 2034100,
+   "endM": 2034200,
+   "midLonLat": [
+    35.2715479,
+    -24.0899542
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Lindela",
+   "direction": "southbound",
+   "cellId": "S-0428:2035500",
+   "startM": 2035500,
+   "endM": 2035600,
+   "midLonLat": [
+    35.2693059,
+    -24.1010791
+   ],
+   "osmReferenceKmh": 80.0
+  },
+  {
+   "place": "Maxixe",
+   "direction": "southbound",
+   "cellId": "S-0421:2005000",
+   "startM": 2005000,
+   "endM": 2005100,
+   "midLonLat": [
+    35.3465501,
+    -23.8513353
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Maxixe",
+   "direction": "southbound",
+   "cellId": "S-0422:2006200",
+   "startM": 2006200,
+   "endM": 2006300,
+   "midLonLat": [
+    35.3493181,
+    -23.8616383
+   ],
+   "osmReferenceKmh": null
+  },
+  {
+   "place": "Maxixe",
+   "direction": "southbound",
+   "cellId": "S-0425:2007500",
+   "startM": 2007500,
+   "endM": 2007600,
+   "midLonLat": [
+    35.3439555,
+    -23.8712476
+   ],
+   "osmReferenceKmh": null
+  }
+ ]
+}
