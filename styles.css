@@ -388,6 +388,13 @@ p, li {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
 }
 
+.limit-sign[data-state="approx"] {
+  background: var(--surface);
+  color: var(--text);
+  border: 8px dashed #d97706;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
 .limit-sign[data-state="speeding"] {
   background: #d92d20;
   color: #ffffff;

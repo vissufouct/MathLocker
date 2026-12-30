@@ -662,15 +662,23 @@ class RoadCompanionApp {
     this.renderBlueprintViewer();
   }
 
-  renderBlueprintHudRef(bpCtx = null) {
+  renderBlueprintHudRef(bpCtx = null, snap = this.lastSnapshot) {
     const el = $('blueprintRefLine');
     if (!el) return;
     const cat = bpCtx?.vehicleCategory || resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
     const novice = bpCtx != null ? Boolean(bpCtx.noviceDriver) : Boolean(this.settings.noviceDriver);
     const inside = bpCtx?.legalInsideKmh ?? cat.insideKmh;
     const outside = bpCtx?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
-    const approx = bpCtx?.approxLocationSpeedKmh ?? outside;
-    const seg = bpCtx?.matchedCorridorSegment || null;
+    const seg = bpCtx?.matchedCorridorSegment || snap?.blueprintContext?.matchedCorridorSegment || null;
+    const approx = bpCtx?.approxLocationSpeedKmh ?? (
+      snap?.mappedLimitKmh != null
+        ? Math.min(snap.mappedLimitKmh, outside)
+        : seg?.osm_maxspeed_kmh != null
+          ? Math.min(seg.osm_maxspeed_kmh, outside)
+          : snap?.currentSettlement
+            ? inside
+            : outside
+    );
     const voiceMode = (bpCtx?.allowUnvalidatedNumericVoice ?? this.settings.allowUnvalidatedNumericVoice)
       ? `Vel. aprox. local: ~${approx} km/h`
       : 'V3.0: voz não numérica';
@@ -682,6 +690,75 @@ class RoadCompanionApp {
     }
     el.textContent = text;
     el.hidden = false;
+    this.renderSpeedLimitCard(snap, bpCtx);
+  }
+
+  renderSpeedLimitCard(snap = null, bpCtxOverride = null) {
+    const sign = $('speedLimitSign');
+    if (!sign) return;
+    const cat = bpCtxOverride?.vehicleCategory || resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
+    const novice = bpCtxOverride != null ? Boolean(bpCtxOverride.noviceDriver) : Boolean(this.settings.noviceDriver);
+    const legalInside = bpCtxOverride?.legalInsideKmh ?? cat.insideKmh;
+    const legalOutside = bpCtxOverride?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
+    const bpCtx = bpCtxOverride || snap?.blueprintContext || null;
+    const mappedLimitKmh = snap?.mappedLimitKmh ?? null;
+    const limitStatus = snap?.limitStatus ?? 'unknown';
+    const speeding = Boolean(snap?.speeding);
+    const matchedLimitSource = snap?.matchedLimitSource ?? null;
+
+    if (mappedLimitKmh != null) {
+      const isVerified = limitStatus === 'verified';
+      const displayKmh = Math.min(mappedLimitKmh, legalOutside);
+      sign.dataset.state = speeding ? 'speeding' : 'mapped';
+      $('speedLimitValue').textContent = String(displayKmh);
+      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : (isVerified ? 'VERIFIED' : 'OSM APROX.');
+      const srcLabel = matchedLimitSource === 'TomTom Snap to Roads' ? 'TomTom' : 'OSM';
+      $('limitCaption').textContent = isVerified
+        ? `${srcLabel} verified · Signs take precedence`
+        : `${srcLabel} aprox. por validar · Signs take precedence`;
+      return;
+    }
+
+    if (this.settings.allowUnvalidatedNumericVoice) {
+      const inTown = Boolean(snap?.currentSettlement);
+      const v3OsmKmh = bpCtx?.matchedCorridorSegment?.osm_maxspeed_kmh ?? null;
+      const approxKmh =
+        v3OsmKmh != null
+          ? Math.min(v3OsmKmh, legalOutside)
+          : inTown
+            ? legalInside
+            : legalOutside;
+      const isPoorGps = limitStatus === 'uncertain-gps';
+      sign.dataset.state = speeding ? 'speeding' : 'approx';
+      $('speedLimitValue').textContent = String(approxKmh);
+      $('speedLimitTag').textContent = speeding
+        ? 'SLOW DOWN'
+        : isPoorGps
+          ? 'GPS FRACO'
+          : v3OsmKmh != null
+            ? 'OSM APROX.'
+            : 'APROX.';
+      $('limitCaption').textContent = isPoorGps
+        ? 'GPS accuracy low · Art. 33 approx. only — follow signs'
+        : v3OsmKmh != null
+          ? 'V3.0 OSM approx. · Signs take precedence'
+          : inTown
+            ? `Aprox. em ${snap.currentSettlement.name} (Art. 33) · Signs take precedence`
+            : snap
+              ? 'Aprox. fora localidade (Art. 33) · Signs take precedence'
+              : 'Ref. aprox. Art. 33 · Signs take precedence';
+      return;
+    }
+
+    sign.dataset.state = 'unknown';
+    $('speedLimitValue').textContent = '?';
+    $('speedLimitTag').textContent = 'UNKNOWN';
+    $('limitCaption').textContent =
+      limitStatus === 'uncertain-gps'
+        ? 'GPS accuracy too low — follow road signs'
+        : limitStatus === 'no-data'
+          ? 'No offline speed data — follow road signs'
+          : 'Limit not mapped here — follow road signs';
   }
 
   renderBlueprintViewer() {
@@ -1197,29 +1274,8 @@ class RoadCompanionApp {
         ? `On EN1 corridor (km ${snap.routeMatch.routeKm.toFixed(1)})`
         : 'Road: Off cached corridor';
 
-    // Speed Limit sign (NEVER infer unknown limit; clearly mark unvalidated OSM vs verified)
-    const sign = $('speedLimitSign');
-    if (mappedLimitKmh != null) {
-      const isVerified = limitStatus === 'verified';
-      sign.dataset.state = speeding ? 'speeding' : 'mapped';
-      $('speedLimitValue').textContent = String(mappedLimitKmh);
-      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : (isVerified ? 'VERIFIED' : 'OSM REF');
-      const srcLabel = matchedLimitSource === 'TomTom Snap to Roads' ? 'TomTom' : 'OSM';
-      $('limitCaption').textContent = isVerified
-        ? `${srcLabel} verified · Signs take precedence`
-        : `${srcLabel} por validar · Signs take precedence`;
-    } else {
-      sign.dataset.state = 'unknown';
-      $('speedLimitValue').textContent = '?';
-      $('speedLimitTag').textContent = 'UNKNOWN';
-      $('limitCaption').textContent =
-        limitStatus === 'uncertain-gps'
-          ? 'GPS accuracy too low — follow road signs'
-          : limitStatus === 'no-data'
-            ? 'No offline speed data — follow road signs'
-            : 'Limit not mapped here — follow road signs';
-    }
-    this.renderBlueprintHudRef(snap.blueprintContext);
+    // Speed Limit card & Art. 33 blueprint reference (always updates with mapped OSM or approximate location speed)
+    this.renderBlueprintHudRef(snap.blueprintContext, snap);
 
     // Early Warning Lookahead Strip (calm advance notice with estimated minutes before speed drops, towns, cautions, or beach turnoffs)
     const earlyStrip = $('earlyWarningStrip');
