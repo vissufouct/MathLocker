@@ -1,0 +1,1269 @@
+/**
+ * Road Companion PWA — Main Application Controller
+ * Offline-first hands-free driving assistant for Mozambique (initial corridor: Maxixe, Inhambane Province).
+ */
+
+import { RoadEngine, DEFAULT_SETTINGS, POI_CATEGORY_LABELS } from './road-engine.js';
+import { CompanionStorage, buildGpxExport, isQuotaError } from './storage.js';
+import { SpeechController } from './speech.js';
+import { TrafficManager } from './traffic.js';
+import { CorridorDownloader, MOZAMBIQUE_PRESETS } from './downloader.js';
+import { buildSimulationTracks, TrackSimulator } from './simulator.js';
+
+const BUNDLED_PACK_URL = './data/mozambique-en1-maxixe.json';
+const $ = id => document.getElementById(id);
+
+function formatBytes(bytes) {
+  if (bytes == null || !Number.isFinite(bytes)) return 'unknown';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatDurationMin(totalMin) {
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+function cardinalFromBearing(deg) {
+  if (deg == null || !Number.isFinite(deg)) return '';
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return dirs[Math.round(deg / 45) % 8];
+}
+
+class RoadCompanionApp {
+  constructor() {
+    this.storage = new CompanionStorage();
+    this.settings = { ...DEFAULT_SETTINGS };
+    this.engine = new RoadEngine({ settings: this.settings });
+    this.speech = new SpeechController({
+      language: this.settings.language,
+      onVoicesChange: diag => this.renderVoiceDiagnostics(diag),
+    });
+    this.traffic = new TrafficManager({
+      storage: this.storage,
+      onUpdate: state => this.renderTraffic(state),
+      onNewIncidents: (items, state) => this.handleNewTrafficIncidents(items, state),
+    });
+    this.downloader = new CorridorDownloader(this.storage);
+    this.simulator = new TrackSimulator({
+      onFix: fix => this.handlePositionFix(fix),
+      onStateChange: st => this.renderSimBanner(st),
+    });
+
+    this.activePack = null;
+    this.watchId = null;
+    this.currentTrip = null;
+    this.lastSnapshot = null;
+    this.wakeLockSentinel = null;
+    this.swRegistration = null;
+    this.offlineCheckTimer = null;
+    this.trafficTicker = null;
+  }
+
+  async init() {
+    this.bindUI();
+    this.updateConnectivityUI();
+
+    window.addEventListener('online', () => {
+      this.updateConnectivityUI();
+      this.traffic.refresh(true);
+    });
+    window.addEventListener('offline', () => {
+      this.updateConnectivityUI();
+      this.renderTraffic(this.traffic.getState(Date.now(), false));
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.isTripActive() && this.settings.wakeLockEnabled) {
+        this.acquireWakeLock();
+      }
+    });
+
+    // Open IndexedDB & restore settings
+    try {
+      await this.storage.open();
+      const savedSettings = await this.storage.getKV('settings', null);
+      if (savedSettings) {
+        this.settings = {
+          ...DEFAULT_SETTINGS,
+          ...savedSettings,
+          poiCategories: {
+            ...DEFAULT_SETTINGS.poiCategories,
+            ...(savedSettings.poiCategories || {}),
+          },
+        };
+      }
+    } catch (err) {
+      this.showBanner('Storage Warning', `IndexedDB unavailable (${err.message}). Running in memory only.`);
+    }
+
+    this.applySettingsToSystems();
+    this.syncSettingsForm();
+
+    // Load or seed bundled EN1 corridor pack
+    await this.ensureBaselinePack();
+    await this.traffic.init();
+    if (this.settings.trafficFeedUrl && navigator.onLine) {
+      this.traffic.refresh(true);
+    }
+
+    // Load recent persisted alert log
+    try {
+      const savedAlerts = await this.storage.listAlerts(25);
+      this.renderAlertLog(savedAlerts);
+    } catch {
+      // Ignore if DB unavailable
+    }
+
+    // Register Service Worker & verify offline readiness
+    await this.registerServiceWorker();
+    await this.verifyOfflineReadiness();
+    await this.refreshHistoryStats();
+    this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+    this.renderSimTracks();
+
+    // Periodically re-evaluate traffic staleness timestamps (every 30s)
+    this.trafficTicker = setInterval(() => {
+      this.renderTraffic(this.traffic.getState());
+    }, 30000);
+  }
+
+  bindUI() {
+    // Primary driving controls
+    $('startStopBtn').addEventListener('click', () => {
+      if (this.watchId !== null) {
+        this.stopLiveTrip();
+      } else {
+        this.startLiveTrip();
+      }
+    });
+
+    $('muteBtn').addEventListener('click', () => {
+      this.settings.muted = !this.settings.muted;
+      this.speech.configure({ muted: this.settings.muted });
+      this.saveSettings();
+      this.updateMuteButton();
+    });
+
+    $('speakStatusBtn').addEventListener('click', () => this.speakCurrentStatus());
+
+    $('wakeLockBtn').addEventListener('click', () => {
+      if (this.wakeLockSentinel) {
+        this.releaseWakeLock();
+      } else {
+        this.acquireWakeLock(true);
+      }
+    });
+
+    $('bannerDismissBtn').addEventListener('click', () => {
+      $('alertBanner').hidden = true;
+    });
+
+    $('stopSimBtn').addEventListener('click', () => {
+      this.simulator.stop(false);
+    });
+
+    $('clearAlertsBtn').addEventListener('click', async () => {
+      try {
+        await this.storage.clearAlerts();
+      } catch {
+        // Ignore
+      }
+      this.renderAlertLog([]);
+    });
+
+    // Modal open / close & backdrop dismiss
+    document.querySelectorAll('[data-open-dialog]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const dialog = $(btn.dataset.openDialog);
+        if (!dialog) return;
+        if (dialog.id === 'dataDialog') {
+          await this.verifyOfflineReadiness();
+          await this.renderPacksList();
+        } else if (dialog.id === 'voiceDialog') {
+          this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+        } else if (dialog.id === 'simDialog') {
+          this.renderSimTracks();
+        } else if (dialog.id === 'privacyDialog') {
+          await this.refreshHistoryStats();
+        }
+        dialog.showModal();
+      });
+    });
+
+    document.querySelectorAll('dialog.modal').forEach(dialog => {
+      dialog.querySelectorAll('[data-close-dialog]').forEach(btn => {
+        btn.addEventListener('click', () => dialog.close());
+      });
+      // Close when tapping backdrop outside dialog box
+      dialog.addEventListener('click', e => {
+        if (e.target === dialog) dialog.close();
+      });
+    });
+
+    // Offline Data dialog controls
+    $('requestPersistBtn').addEventListener('click', async () => {
+      const res = await this.storage.requestPersistentStorage();
+      if (!res.supported) {
+        this.showBanner('Persistent Storage', 'This browser does not support navigator.storage.persist().');
+      } else if (res.granted) {
+        this.showBanner('Persistent Storage Enabled', 'Browser granted persistent storage for offline corridor packs.');
+      } else {
+        this.showBanner('Persistent Storage', 'Browser kept best-effort storage. Install the PWA to Home Screen on Android Chrome to improve persistence.');
+      }
+      await this.verifyOfflineReadiness();
+    });
+
+    $('recheckOfflineBtn').addEventListener('click', () => this.verifyOfflineReadiness());
+
+    $('storageLimitInput').addEventListener('change', e => {
+      this.settings.storageLimitMb = Math.max(5, Math.min(250, Number(e.target.value) || 50));
+      this.saveSettings();
+    });
+
+    $('downloadCorridorBtn').addEventListener('click', () => this.startCorridorDownload());
+    $('cancelDownloadBtn').addEventListener('click', () => this.downloader.cancel());
+
+    // Voice & Alerts controls
+    $('langSelect').addEventListener('change', e => {
+      this.settings.language = e.target.value;
+      this.settings.voiceURI = '';
+      this.applySettingsToSystems();
+      this.saveSettings();
+      this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+    });
+
+    $('voiceSelect').addEventListener('change', e => {
+      this.settings.voiceURI = e.target.value;
+      this.applySettingsToSystems();
+      this.saveSettings();
+      this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+    });
+
+    $('volumeRange').addEventListener('input', e => {
+      this.settings.volume = Number(e.target.value);
+      $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('rateRange').addEventListener('input', e => {
+      this.settings.rate = Number(e.target.value);
+      $('rateValueText').textContent = `${this.settings.rate.toFixed(2)}×`;
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('testSpeechBtn').addEventListener('click', () => {
+      const res = this.speech.testOfflineSpeech();
+      $('voiceDiagText').textContent = res.message;
+    });
+
+    const toggleBindings = [
+      ['togSpeedLimit', 'speedLimitAlerts'],
+      ['togSpeeding', 'speedingAlerts'],
+      ['togSettlements', 'settlementAlerts'],
+      ['togVillages', 'includeVillages'],
+      ['togPois', 'poiAlerts'],
+      ['togWakeLock', 'wakeLockEnabled'],
+    ];
+    for (const [elId, key] of toggleBindings) {
+      $(elId).addEventListener('change', e => {
+        this.settings[key] = Boolean(e.target.checked);
+        this.applySettingsToSystems();
+        this.saveSettings();
+      });
+    }
+
+    const catBindings = [
+      ['catFuel', 'fuel'],
+      ['catHospital', 'hospital'],
+      ['catRepair', 'repair'],
+      ['catRest', 'rest_stop'],
+      ['catRestaurant', 'restaurant'],
+    ];
+    for (const [elId, cat] of catBindings) {
+      $(elId).addEventListener('change', e => {
+        this.settings.poiCategories[cat] = Boolean(e.target.checked);
+        this.applySettingsToSystems();
+        this.saveSettings();
+      });
+    }
+
+    $('speedingTolInput').addEventListener('change', e => {
+      this.settings.speedingToleranceKmh = Math.max(0, Math.min(20, Number(e.target.value) || 0));
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('maxAccInput').addEventListener('change', e => {
+      this.settings.maxAccuracyMeters = Math.max(15, Math.min(150, Number(e.target.value) || 50));
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('themeSelect').addEventListener('change', e => {
+      this.settings.theme = e.target.value;
+      this.applyTheme();
+      this.saveSettings();
+    });
+
+    $('trafficUrlInput').addEventListener('change', e => {
+      this.settings.trafficFeedUrl = e.target.value.trim();
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('trafficStaleInput').addEventListener('change', e => {
+      this.settings.trafficStaleMinutes = Math.max(1, Math.min(120, Number(e.target.value) || 15));
+      this.applySettingsToSystems();
+      this.saveSettings();
+    });
+
+    $('refreshTrafficBtn').addEventListener('click', () => {
+      this.traffic.refresh(navigator.onLine);
+    });
+
+    // Simulator extra acceptance test buttons
+    $('simLiveTrafficBtn').addEventListener('click', async () => {
+      await this.traffic.setManualReport(
+        {
+          incidents: [
+            {
+              id: `sim-inc-${Date.now()}`,
+              title: 'Roadworks single-lane traffic on EN1 near Lindela',
+              road: 'EN1',
+              severity: 'moderate',
+              reportedAt: new Date().toISOString(),
+            },
+          ],
+        },
+        'Simulated Traffic Feed',
+      );
+      $('simDialog').close();
+    });
+
+    $('simStaleTrafficBtn').addEventListener('click', async () => {
+      const twentyFiveMinAgo = Date.now() - 25 * 60 * 1000;
+      await this.traffic.setManualReport(
+        {
+          incidents: [
+            {
+              id: 'sim-stale-1',
+              title: 'Slow traffic reported near Xai-Xai bridge',
+              road: 'EN1',
+              severity: 'minor',
+              reportedAt: new Date(twentyFiveMinAgo).toISOString(),
+            },
+          ],
+        },
+        'Simulated Traffic Feed',
+        twentyFiveMinAgo,
+      );
+      $('simDialog').close();
+    });
+
+    $('simQuotaFailBtn').addEventListener('click', async () => {
+      try {
+        // Attempt saving a dummy object against an artificially tiny 0.001 MB cap
+        const huge = { id: 'quota-test', data: 'x'.repeat(200000) };
+        await this.storage.saveCorridorPack(huge, 0.05);
+      } catch (err) {
+        this.showBanner(
+          'Storage Limit Handled Safely',
+          `${err.message} Active GPS tracking and cached packs were NOT disrupted.`,
+        );
+        $('simDialog').close();
+      }
+    });
+
+    // Privacy & Export buttons
+    $('exportJsonBtn').addEventListener('click', () => this.exportHistory('json'));
+    $('exportGpxBtn').addEventListener('click', () => this.exportHistory('gpx'));
+    $('deleteHistoryBtn').addEventListener('click', async () => {
+      if (!confirm('Permanently delete all locally stored GPS coordinates and trip logs?')) return;
+      await this.storage.clearGpsHistory();
+      await this.refreshHistoryStats();
+      this.showBanner('GPS History Deleted', 'All local GPS coordinates and trip records were removed from this device.');
+    });
+  }
+
+  applyTheme() {
+    const root = document.documentElement;
+    if (this.settings.theme === 'light' || this.settings.theme === 'dark') {
+      root.setAttribute('data-theme', this.settings.theme);
+    } else {
+      root.removeAttribute('data-theme');
+    }
+  }
+
+  applySettingsToSystems() {
+    this.applyTheme();
+    this.engine.updateSettings(this.settings);
+    this.speech.configure({
+      language: this.settings.language,
+      voiceURI: this.settings.voiceURI,
+      volume: this.settings.volume,
+      rate: this.settings.rate,
+      muted: this.settings.muted,
+    });
+    this.traffic.configure({
+      feedUrl: this.settings.trafficFeedUrl,
+      staleMinutes: this.settings.trafficStaleMinutes,
+    });
+    this.updateMuteButton();
+  }
+
+  syncSettingsForm() {
+    $('langSelect').value = this.settings.language;
+    $('volumeRange').value = String(this.settings.volume);
+    $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
+    $('rateRange').value = String(this.settings.rate);
+    $('rateValueText').textContent = `${Number(this.settings.rate).toFixed(2)}×`;
+    $('togSpeedLimit').checked = Boolean(this.settings.speedLimitAlerts);
+    $('togSpeeding').checked = Boolean(this.settings.speedingAlerts);
+    $('speedingTolInput').value = String(this.settings.speedingToleranceKmh);
+    $('togSettlements').checked = Boolean(this.settings.settlementAlerts);
+    $('togVillages').checked = Boolean(this.settings.includeVillages);
+    $('togPois').checked = Boolean(this.settings.poiAlerts);
+    $('catFuel').checked = Boolean(this.settings.poiCategories.fuel);
+    $('catHospital').checked = Boolean(this.settings.poiCategories.hospital);
+    $('catRepair').checked = Boolean(this.settings.poiCategories.repair);
+    $('catRest').checked = Boolean(this.settings.poiCategories.rest_stop);
+    $('catRestaurant').checked = Boolean(this.settings.poiCategories.restaurant);
+    $('themeSelect').value = this.settings.theme;
+    $('maxAccInput').value = String(this.settings.maxAccuracyMeters);
+    $('togWakeLock').checked = Boolean(this.settings.wakeLockEnabled);
+    $('storageLimitInput').value = String(this.settings.storageLimitMb);
+    $('trafficUrlInput').value = this.settings.trafficFeedUrl || '';
+    $('trafficStaleInput').value = String(this.settings.trafficStaleMinutes || 15);
+  }
+
+  async saveSettings() {
+    try {
+      await this.storage.setKV('settings', this.settings);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async ensureBaselinePack() {
+    let packs = [];
+    try {
+      packs = await this.storage.listCorridorPacks();
+    } catch {
+      packs = [];
+    }
+
+    const activePackId = await this.storage.getKV('activePackId', null).catch(() => null);
+    let chosen = packs.find(p => p.id === activePackId) || packs[0] || null;
+
+    if (!chosen) {
+      try {
+        const res = await fetch(BUNDLED_PACK_URL);
+        if (res.ok) {
+          const bundled = await res.json();
+          try {
+            chosen = await this.storage.saveCorridorPack(bundled, this.settings.storageLimitMb);
+            await this.storage.setKV('activePackId', chosen.id);
+          } catch {
+            chosen = bundled;
+          }
+        }
+      } catch (err) {
+        this.showBanner('Offline Data Missing', `Could not load baseline EN1 corridor pack (${err.message}).`);
+      }
+    }
+
+    if (chosen) {
+      this.setActivePack(chosen);
+    }
+  }
+
+  setActivePack(pack) {
+    this.activePack = pack;
+    this.engine.setPack(pack);
+    $('corridorSubtitle').textContent = pack ? `${pack.name} · v${pack.version}` : 'No offline pack loaded';
+    if (pack?.destination?.name) {
+      $('destName').textContent = pack.destination.name;
+    }
+    if (pack?.attribution) {
+      $('footerAttribution').textContent = pack.attribution;
+    }
+  }
+
+  async registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      this.swRegistration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      await navigator.serviceWorker.ready;
+    } catch (err) {
+      console.warn('Service worker registration failed:', err);
+    }
+  }
+
+  async verifyOfflineReadiness() {
+    const swSupported = 'serviceWorker' in navigator;
+    const swActive = Boolean(navigator.serviceWorker?.controller || this.swRegistration?.active);
+
+    let shellReady = false;
+    let shellSummary = 'Service worker not yet active (reload once after install)';
+
+    const worker = navigator.serviceWorker?.controller || this.swRegistration?.active;
+    if (worker) {
+      try {
+        const reply = await new Promise((resolve, reject) => {
+          const ch = new MessageChannel();
+          const timer = setTimeout(() => reject(new Error('timeout')), 2500);
+          ch.port1.onmessage = e => {
+            clearTimeout(timer);
+            resolve(e.data);
+          };
+          worker.postMessage({ type: 'CHECK_OFFLINE_CACHE' }, [ch.port2]);
+        });
+        shellReady = Boolean(reply?.ready);
+        shellSummary = reply?.ready
+          ? `Cached ${reply.cachedCount}/${reply.totalExpected} assets (${reply.cacheVersion})`
+          : `Missing ${reply?.missing?.length ?? '?'} cached assets`;
+      } catch {
+        shellSummary = 'Cache check timed out — reload once online';
+      }
+    }
+
+    const storageStatus = await this.storage.getStorageStatus().catch(() => ({
+      packsCount: this.activePack ? 1 : 0,
+      packsBytes: 0,
+      persisted: null,
+      persistSupported: false,
+      usageBytes: null,
+      quotaBytes: null,
+    }));
+
+    const dbReady = Boolean(this.activePack && storageStatus.packsCount > 0);
+    const voiceDiag = this.speech.getDiagnostics();
+
+    $('chkSw').textContent = `${swActive ? '✓' : '…'} Service Worker: ${swSupported ? (swActive ? 'Active' : 'Registering (reload once)') : 'Unsupported'}`;
+    $('chkShell').textContent = `${shellReady ? '✓' : '…'} App Shell Cache: ${shellSummary}`;
+    $('chkDb').textContent = `${dbReady ? '✓' : '✗'} Offline Corridor Pack: ${dbReady ? `${this.activePack.name} (${formatBytes(storageStatus.packsBytes)})` : 'None saved'}`;
+    $('chkPersist').textContent = `${storageStatus.persisted ? '✓' : '○'} Persistent Storage: ${storageStatus.persisted === true ? 'Granted' : storageStatus.persistSupported ? 'Not granted (best effort)' : 'Not supported'}`;
+    $('chkVoice').textContent = `${voiceDiag.localVoiceCount > 0 ? '✓' : '○'} Local Offline Voices: ${voiceDiag.localVoiceCount} local / ${voiceDiag.totalVoices} total`;
+
+    const usageStr = storageStatus.usageBytes != null
+      ? `Used ${formatBytes(storageStatus.usageBytes)} of ${formatBytes(storageStatus.quotaBytes)} browser quota · Corridor packs: ${formatBytes(storageStatus.packsBytes)} (cap ${this.settings.storageLimitMb} MB)`
+      : `Corridor packs: ${formatBytes(storageStatus.packsBytes)} (cap ${this.settings.storageLimitMb} MB)`;
+    $('storageQuotaText').textContent = usageStr;
+
+    const pill = $('offlineReadyPill');
+    if (shellReady && dbReady) {
+      pill.textContent = 'Offline Ready';
+      pill.dataset.state = 'ok';
+    } else if (dbReady) {
+      pill.textContent = 'Data Cached';
+      pill.dataset.state = 'warn';
+    } else {
+      pill.textContent = 'Setup Needed';
+      pill.dataset.state = 'warn';
+    }
+  }
+
+  updateConnectivityUI() {
+    const online = navigator.onLine;
+    const pill = $('connPill');
+    pill.textContent = online ? 'Online' : 'Offline';
+    pill.dataset.state = online ? 'online' : 'offline';
+  }
+
+  updateMuteButton() {
+    const btn = $('muteBtn');
+    btn.textContent = this.settings.muted ? 'Voice Muted' : 'Voice On';
+    btn.setAttribute('aria-pressed', String(this.settings.muted));
+  }
+
+  isTripActive() {
+    return this.watchId !== null || this.simulator.running;
+  }
+
+  async acquireWakeLock(userInitiated = false) {
+    if (!('wakeLock' in navigator)) {
+      if (userInitiated) {
+        this.showBanner('Wake Lock Unavailable', 'Screen Wake Lock is not supported in this browser. Keep the screen awake manually while driving.');
+      }
+      this.updateWakeLockUI();
+      return;
+    }
+    try {
+      this.wakeLockSentinel = await navigator.wakeLock.request('screen');
+      this.wakeLockSentinel.addEventListener('release', () => {
+        this.wakeLockSentinel = null;
+        this.updateWakeLockUI();
+      });
+      this.updateWakeLockUI();
+    } catch (err) {
+      this.wakeLockSentinel = null;
+      this.updateWakeLockUI();
+      if (userInitiated) {
+        this.showBanner('Wake Lock Denied', `Could not lock screen awake (${err.message}).`);
+      }
+    }
+  }
+
+  async releaseWakeLock() {
+    if (this.wakeLockSentinel) {
+      try {
+        await this.wakeLockSentinel.release();
+      } catch {
+        // Ignore
+      }
+      this.wakeLockSentinel = null;
+    }
+    this.updateWakeLockUI();
+  }
+
+  updateWakeLockUI() {
+    const btn = $('wakeLockBtn');
+    const active = Boolean(this.wakeLockSentinel);
+    btn.textContent = active ? 'Wake Lock: On' : 'Wake Lock: Off';
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  startLiveTrip() {
+    if (!('geolocation' in navigator)) {
+      this.showBanner('GPS Unavailable', 'This browser does not support Geolocation.');
+      this.speech.enqueue({ text: 'GPS is unavailable in this browser.', priority: 1, dedupKey: 'no-gps' });
+      return;
+    }
+
+    if (window.isSecureContext === false) {
+      this.showBanner('HTTPS Required', 'Browser GPS requires an HTTPS connection (or localhost).');
+      return;
+    }
+
+    this.simulator.stop(false);
+    this.engine.resetTripState();
+
+    this.currentTrip = {
+      id: `trip-${Date.now()}`,
+      startedAt: Date.now(),
+      endedAt: null,
+      destinationName: this.engine.destination?.name || 'Maxixe, Inhambane Province',
+      fixCount: 0,
+      maxSpeedKmh: 0,
+    };
+
+    const btn = $('startStopBtn');
+    btn.dataset.running = 'true';
+    $('startStopLabel').textContent = 'Stop Trip';
+    $('tripStatusText').textContent = 'Requesting location permission…';
+
+    if (this.settings.wakeLockEnabled) {
+      this.acquireWakeLock(false);
+    }
+
+    this.watchId = navigator.geolocation.watchPosition(
+      pos => {
+        const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+        this.handlePositionFix({
+          lat: latitude,
+          lon: longitude,
+          accuracy,
+          speedMps: speed,
+          headingDeg: heading,
+          timestamp: pos.timestamp || Date.now(),
+          simulated: false,
+        });
+      },
+      err => this.handleGeolocationError(err),
+      {
+        enableHighAccuracy: true,
+        maximumAge: 2500,
+        timeout: 15000,
+      },
+    );
+
+    this.speech.enqueue({
+      text: `Trip started to ${this.currentTrip.destinationName}. Road signs always take precedence.`,
+      priority: 2,
+      dedupKey: `trip-start-${this.currentTrip.id}`,
+      force: true,
+    });
+  }
+
+  stopLiveTrip() {
+    if (this.watchId !== null) {
+      navigator.geolocation.clearWatch(this.watchId);
+      this.watchId = null;
+    }
+    this.releaseWakeLock();
+
+    if (this.currentTrip) {
+      this.currentTrip.endedAt = Date.now();
+      this.storage.saveTrip(this.currentTrip).catch(() => {});
+      this.currentTrip = null;
+    }
+
+    const btn = $('startStopBtn');
+    btn.dataset.running = 'false';
+    $('startStopLabel').textContent = 'Start Trip';
+    $('tripStatusText').textContent = 'Trip stopped';
+    $('gpsAccPill').textContent = 'GPS off';
+    $('gpsAccPill').dataset.state = 'idle';
+    this.speech.enqueue({ text: 'Trip stopped.', priority: 2, dedupKey: `trip-stop-${Date.now()}`, force: true });
+  }
+
+  handleGeolocationError(err) {
+    let title = 'GPS Error';
+    let msg = err.message || 'Unable to acquire location.';
+
+    if (err.code === 1) {
+      // PERMISSION_DENIED
+      title = 'Location Permission Denied';
+      msg = 'Location access was blocked. Allow location permission for this site in your browser address bar or Android Site Settings, then tap Start Trip again. You can still test offline playback via Simulate.';
+      this.stopLiveTrip();
+    } else if (err.code === 2) {
+      title = 'GPS Signal Unavailable';
+      msg = 'Waiting for satellite lock. Ensure device Location / GPS is enabled with clear sky view.';
+    } else if (err.code === 3) {
+      title = 'GPS Timeout';
+      msg = 'Still searching for GPS fix. Tracking remains active and will update automatically when signal improves.';
+    }
+
+    $('tripStatusText').textContent = title;
+    $('gpsAccPill').textContent = err.code === 1 ? 'GPS Denied' : 'No Fix';
+    $('gpsAccPill').dataset.state = 'warn';
+    this.showBanner(title, msg);
+  }
+
+  async handlePositionFix(fix) {
+    const snap = this.engine.processFix(fix);
+    this.lastSnapshot = snap;
+    this.renderTelemetry(snap, fix);
+
+    // Record live (non-simulated) fixes locally to IndexedDB without blocking UI
+    if (!fix.simulated && this.currentTrip) {
+      this.currentTrip.fixCount++;
+      if (snap.position.speedKmh != null && snap.position.speedKmh > this.currentTrip.maxSpeedKmh) {
+        this.currentTrip.maxSpeedKmh = snap.position.speedKmh;
+      }
+      this.storage
+        .addGpsFix({
+          tripId: this.currentTrip.id,
+          timestamp: snap.position.timestamp,
+          lat: snap.position.lat,
+          lon: snap.position.lon,
+          accuracy: snap.position.accuracy,
+          speedKmh: snap.position.speedKmh,
+          speedSource: snap.position.speedSource,
+          headingDeg: snap.position.headingDeg,
+          mappedLimitKmh: snap.mappedLimitKmh,
+        })
+        .catch(err => {
+          if (isQuotaError(err)) {
+            this.showBanner('Device Storage Full', 'GPS history could not be saved (storage quota reached). Export or delete old logs while parked; live tracking continues.');
+          }
+        });
+    }
+
+    // Dispatch new alerts to speech queue & persistent alert log
+    for (const alert of snap.alerts) {
+      this.speech.enqueue({
+        text: alert.text,
+        priority: alert.priority,
+        dedupKey: alert.dedupKey,
+      });
+      this.storage.addAlert(alert).catch(() => {});
+      this.prependAlertRow(alert);
+    }
+  }
+
+  renderTelemetry(snap, rawFix) {
+    const { position, gpsQuality, mappedLimitKmh, limitStatus, speeding, matchedRoadName } = snap;
+
+    // Speed
+    $('speedValue').textContent = position.speedKmh != null ? String(position.speedKmh) : '--';
+    $('tripStatusText').textContent = rawFix.simulated
+      ? (rawFix.note || 'Simulated GPS active')
+      : 'Live GPS tracking';
+    $('speedSourceText').textContent =
+      position.speedSource === 'gps'
+        ? 'GPS speed'
+        : position.speedSource === 'derived'
+          ? 'Derived from GPS fixes'
+          : 'Speed unavailable';
+
+    // GPS Accuracy pill
+    const accPill = $('gpsAccPill');
+    const accText = position.accuracy != null ? `±${Math.round(position.accuracy)}m` : '±?m';
+    accPill.textContent = gpsQuality === 'poor' ? `Poor GPS ${accText}` : `GPS ${accText}`;
+    accPill.dataset.state = gpsQuality === 'poor' ? 'poor' : 'good';
+
+    // Coordinates & road
+    const dir = cardinalFromBearing(position.headingDeg);
+    $('coordsText').textContent = `${position.lat.toFixed(5)}, ${position.lon.toFixed(5)}${dir ? ` · ${dir}` : ''}`;
+    $('roadNameText').textContent = matchedRoadName
+      ? `Road: ${matchedRoadName}`
+      : snap.routeMatch?.onRoute
+        ? `On EN1 corridor (km ${snap.routeMatch.routeKm.toFixed(1)})`
+        : 'Road: Off cached corridor';
+
+    // Speed Limit sign (NEVER infer unknown limit)
+    const sign = $('speedLimitSign');
+    if (mappedLimitKmh != null) {
+      sign.dataset.state = speeding ? 'speeding' : 'mapped';
+      $('speedLimitValue').textContent = String(mappedLimitKmh);
+      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : 'MAPPED';
+      $('limitCaption').textContent = 'Mapped OSM limit · Signs take precedence';
+    } else {
+      sign.dataset.state = 'unknown';
+      $('speedLimitValue').textContent = '?';
+      $('speedLimitTag').textContent = 'UNKNOWN';
+      $('limitCaption').textContent =
+        limitStatus === 'uncertain-gps'
+          ? 'GPS accuracy too low — follow road signs'
+          : limitStatus === 'no-data'
+            ? 'No offline speed data — follow road signs'
+            : 'Limit not mapped here — follow road signs';
+    }
+
+    // Settlement
+    const settle = snap.currentSettlement || snap.nearestSettlement;
+    if (settle) {
+      $('settlementName').textContent = settle.name;
+      $('settlementBadge').textContent = settle.inside ? 'Inside' : `${settle.distanceKm} km`;
+      $('settlementBadge').dataset.tone = settle.inside ? 'ok' : 'neutral';
+      const kind = settle.placeType ? settle.placeType.charAt(0).toUpperCase() + settle.placeType.slice(1) : 'Settlement';
+      $('settlementDetail').textContent = settle.inside
+        ? `${kind}${settle.district ? ` · ${settle.district}` : ''} (geofence active)`
+        : `Nearest ${kind.toLowerCase()} · ${settle.distanceKm} km away`;
+    } else {
+      $('settlementName').textContent = 'No mapped settlement nearby';
+      $('settlementBadge').textContent = 'Unmapped';
+      $('settlementDetail').textContent = 'Download a corridor pack covering your current area.';
+    }
+
+    // Next Service Ahead
+    const nextSvc = snap.nextService;
+    const moreList = $('moreServicesList');
+    moreList.innerHTML = '';
+
+    if (nextSvc) {
+      const catLabel = POI_CATEGORY_LABELS[nextSvc.category] || 'Service';
+      $('serviceCatBadge').textContent = `${catLabel} · ${nextSvc.distanceAheadKm} km`;
+      $('serviceCatBadge').dataset.tone = nextSvc.category === 'fuel' || nextSvc.category === 'hospital' ? 'ok' : 'neutral';
+      $('serviceName').textContent = nextSvc.name;
+
+      const basisNote = nextSvc.distanceBasis === 'route' ? 'ahead along route' : 'bearing estimate ahead';
+      const hoursText = nextSvc.openingHoursVerified
+        ? `Hours: ${nextSvc.openingHours}`
+        : 'Opening hours unverified';
+      $('serviceDetail').innerHTML = `${nextSvc.distanceAheadKm} km ${basisNote} <span class="hours-pill" data-verified="${nextSvc.openingHoursVerified}">${hoursText}</span>`;
+
+      for (const extra of snap.nextServices.slice(1, 3)) {
+        const li = document.createElement('li');
+        li.className = 'mini-service-item';
+        const left = document.createElement('span');
+        left.textContent = `${POI_CATEGORY_LABELS[extra.category] || extra.category}: ${extra.name}`;
+        const right = document.createElement('span');
+        right.textContent = `${extra.distanceAheadKm} km · ${extra.openingHoursVerified ? extra.openingHours : 'Hours unverified'}`;
+        li.append(left, right);
+        moreList.appendChild(li);
+      }
+    } else {
+      $('serviceCatBadge').textContent = 'Unavailable';
+      $('serviceCatBadge').dataset.tone = 'warn';
+      $('serviceName').textContent = 'No mapped services ahead';
+      $('serviceDetail').textContent = snap.servicesDisclosure || 'No offline service data available ahead.';
+    }
+
+    // Destination & ETA (explicitly labeled as estimate)
+    const dest = snap.destinationEstimate;
+    if (dest?.available) {
+      $('destName').textContent = dest.destinationName;
+      const etaTime = new Date(dest.etaIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      $('etaBasisBadge').textContent = dest.reliableRoute ? 'Route Estimate' : 'Straight-Line Est.';
+      $('etaBasisBadge').dataset.tone = dest.reliableRoute ? 'ok' : 'warn';
+      $('destEtaLine').textContent = dest.reliableRoute
+        ? `Est. ${dest.remainingKm} km remaining · ~${formatDurationMin(dest.etaMinutes)} (ETA ~${etaTime})`
+        : `Off cached route — ~${dest.straightKm} km straight-line (~${formatDurationMin(dest.etaMinutes)} rough est.)`;
+    }
+  }
+
+  renderTraffic(state) {
+    const badge = $('trafficStatusBadge');
+    badge.textContent = state.badge;
+    badge.dataset.tone = state.isLive ? 'ok' : state.status === 'unconfigured' ? 'neutral' : 'warn';
+    $('trafficSummary').textContent = state.summary;
+
+    const list = $('trafficItemsList');
+    list.innerHTML = '';
+    if (state.items && state.items.length > 0) {
+      list.hidden = false;
+      for (const item of state.items.slice(0, 5)) {
+        const li = document.createElement('li');
+        li.className = 'incident-item';
+        const road = item.road ? `[${item.road}] ` : '';
+        const statusPrefix = state.isLive ? '' : '(Cached / unverified) ';
+        li.textContent = `${statusPrefix}${road}${item.title}`;
+        list.appendChild(li);
+      }
+    } else {
+      list.hidden = true;
+    }
+  }
+
+  handleNewTrafficIncidents(items, state) {
+    if (!this.settings.trafficAlerts || !items.length) return;
+    const top = items[0];
+    const prefix = state.isLive ? 'Traffic report' : 'Cached traffic report';
+    const alert = {
+      id: `al-traffic-${Date.now()}`,
+      category: 'traffic',
+      priority: 1,
+      dedupKey: `traffic:${top.id}`,
+      shortLabel: `${prefix}: ${top.title}`,
+      text: `${prefix}: ${top.title}.`,
+      timestamp: Date.now(),
+    };
+    this.speech.enqueue(alert);
+    this.storage.addAlert(alert).catch(() => {});
+    this.prependAlertRow(alert);
+  }
+
+  speakCurrentStatus() {
+    if (!this.lastSnapshot) {
+      this.speech.enqueue({
+        text: 'No GPS position yet. Tap Start Trip or run a parked simulation.',
+        priority: 1,
+        dedupKey: `status-${Date.now()}`,
+        force: true,
+      });
+      return;
+    }
+    const s = this.lastSnapshot;
+    const parts = [];
+    if (s.position.speedKmh != null) parts.push(`Speed ${s.position.speedKmh} kilometres per hour.`);
+    if (s.mappedLimitKmh != null) parts.push(`Mapped limit ${s.mappedLimitKmh}.`);
+    else parts.push('Mapped speed limit unknown.');
+    if (s.currentSettlement) parts.push(`Inside ${s.currentSettlement.name}.`);
+    else if (s.nearestSettlement) parts.push(`Nearest town ${s.nearestSettlement.name}, ${s.nearestSettlement.distanceKm} kilometres.`);
+    if (s.nextService) {
+      const cat = POI_CATEGORY_LABELS[s.nextService.category] || 'Service';
+      parts.push(`Next ${cat.toLowerCase()}: ${s.nextService.name}, ${s.nextService.distanceAheadKm} kilometres ahead.`);
+    }
+    if (s.destinationEstimate?.available) {
+      parts.push(`Estimated ${s.destinationEstimate.remainingKm} kilometres to ${s.destinationEstimate.destinationName}.`);
+    }
+    this.speech.enqueue({
+      text: parts.join(' '),
+      priority: 1,
+      dedupKey: `status-${Date.now()}`,
+      force: true,
+    });
+  }
+
+  renderAlertLog(alerts) {
+    const list = $('alertLogList');
+    list.innerHTML = '';
+    if (!alerts || !alerts.length) {
+      list.innerHTML = '<li class="alert-empty">No road alerts yet. Start a trip or run a parked simulation.</li>';
+      return;
+    }
+    for (const a of alerts.slice(0, 15)) {
+      list.appendChild(this._createAlertRow(a));
+    }
+  }
+
+  prependAlertRow(alert) {
+    const list = $('alertLogList');
+    const empty = list.querySelector('.alert-empty');
+    if (empty) empty.remove();
+    list.prepend(this._createAlertRow(alert));
+    while (list.children.length > 18) {
+      list.lastElementChild.remove();
+    }
+  }
+
+  _createAlertRow(alert) {
+    const li = document.createElement('li');
+    li.className = 'alert-row';
+    li.dataset.priority = String(alert.priority ?? 3);
+    const label = document.createElement('span');
+    label.textContent = alert.shortLabel || alert.text;
+    const time = document.createElement('span');
+    time.className = 'alert-time';
+    time.textContent = formatTime(alert.timestamp || Date.now());
+    li.append(label, time);
+    return li;
+  }
+
+  showBanner(title, message) {
+    $('bannerTitle').textContent = title;
+    $('bannerText').textContent = message;
+    $('alertBanner').hidden = false;
+  }
+
+  renderVoiceDiagnostics(diag) {
+    if (!diag.supported) {
+      $('voiceDiagText').textContent = 'Web Speech Synthesis is not supported by this browser.';
+      return;
+    }
+    $('voiceDiagText').textContent =
+      `Active voice: ${diag.activeVoiceName} (${diag.activeVoiceLang}) · ` +
+      (diag.activeVoiceLocal === true
+        ? 'Local offline voice'
+        : diag.activeVoiceLocal === false
+          ? 'Network voice (may not work offline)'
+          : 'Default system voice') +
+      ` · ${diag.localVoiceCount} local / ${diag.totalVoices} total installed.`;
+
+    const select = $('voiceSelect');
+    const prevVal = this.settings.voiceURI;
+    select.innerHTML = '<option value="">Auto (prefer local offline voice)</option>';
+    for (const v of diag.voices) {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})${v.localService ? ' · Offline' : ' · Online'}`;
+      select.appendChild(opt);
+    }
+    select.value = prevVal;
+  }
+
+  async renderPacksList() {
+    const container = $('packsList');
+    container.innerHTML = '';
+    const packs = await this.storage.listCorridorPacks().catch(() => []);
+    if (!packs.length) {
+      container.innerHTML = '<p class="helper-text">No offline corridor packs saved. Download one above while connected.</p>';
+      return;
+    }
+    for (const p of packs) {
+      const isActive = this.activePack?.id === p.id;
+      const card = document.createElement('div');
+      card.className = 'pack-card';
+      card.dataset.active = String(isActive);
+
+      const title = document.createElement('strong');
+      title.textContent = `${p.name}${isActive ? ' (Active)' : ''}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'pack-meta';
+      const dateStr = p.downloadedAt ? new Date(p.downloadedAt).toLocaleString() : 'Unknown';
+      meta.innerHTML = `
+        <span>Source: ${p.source || 'OpenStreetMap'}</span>
+        <span>Downloaded: ${dateStr} · Version ${p.version || '1.0'} · Size: ${formatBytes(p.sizeBytes)}</span>
+        <span>Coverage: ${p.coverage?.corridorLengthKm ?? '?'} km corridor · ${p.stats?.mappedSpeedSegmentCount ?? p.roadSegments?.length ?? 0} speed segments · ${p.stats?.settlementCount ?? p.settlements?.length ?? 0} settlements · ${p.stats?.poiCount ?? p.pois?.length ?? 0} POIs</span>
+      `;
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      if (!isActive) {
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'btn-secondary btn-sm';
+        useBtn.textContent = 'Use Pack';
+        useBtn.addEventListener('click', async () => {
+          this.setActivePack(p);
+          await this.storage.setKV('activePackId', p.id);
+          await this.renderPacksList();
+          this.renderSimTracks();
+        });
+        actions.appendChild(useBtn);
+      }
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-ghost btn-sm';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Delete offline pack "${p.name}"?`)) return;
+        await this.storage.deleteCorridorPack(p.id);
+        if (this.activePack?.id === p.id) {
+          this.activePack = null;
+          this.engine.setPack(null);
+        }
+        await this.renderPacksList();
+        await this.verifyOfflineReadiness();
+      });
+      actions.appendChild(delBtn);
+
+      card.append(title, meta, actions);
+      container.appendChild(card);
+    }
+  }
+
+  async startCorridorDownload() {
+    const originVal = $('dlOriginSelect').value;
+    const destVal = $('dlDestSelect').value;
+    const destPreset = MOZAMBIQUE_PRESETS.find(p => p.id === destVal) || MOZAMBIQUE_PRESETS.find(p => p.id === 'maxixe');
+
+    let origin;
+    if (originVal === 'gps') {
+      if (this.lastSnapshot?.position) {
+        origin = {
+          name: 'Current GPS',
+          lat: this.lastSnapshot.position.lat,
+          lon: this.lastSnapshot.position.lon,
+        };
+      } else {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 }),
+          );
+          origin = { name: 'Current GPS', lat: pos.coords.latitude, lon: pos.coords.longitude };
+        } catch {
+          this.showBanner('GPS Position Unavailable', 'Could not read current GPS position for download start point. Choose a city preset instead.');
+          return;
+        }
+      }
+    } else {
+      origin = MOZAMBIQUE_PRESETS.find(p => p.id === originVal) || MOZAMBIQUE_PRESETS[0];
+    }
+
+    if (origin.name === destPreset.name) {
+      this.showBanner('Invalid Corridor', 'Start point and destination must be different.');
+      return;
+    }
+
+    const wrap = $('dlProgressWrap');
+    const bar = $('dlProgressBar');
+    const txt = $('dlProgressText');
+    const dlBtn = $('downloadCorridorBtn');
+    const cancelBtn = $('cancelDownloadBtn');
+
+    wrap.hidden = false;
+    dlBtn.disabled = true;
+    cancelBtn.hidden = false;
+
+    try {
+      const saved = await this.downloader.downloadCorridor({
+        origin,
+        destination: destPreset,
+        storageLimitMb: this.settings.storageLimitMb,
+        onProgress: p => {
+          bar.value = p.percent;
+          txt.textContent = p.message;
+        },
+      });
+      this.setActivePack(saved);
+      await this.storage.setKV('activePackId', saved.id);
+      await this.renderPacksList();
+      await this.verifyOfflineReadiness();
+      this.renderSimTracks();
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        txt.textContent = 'Download paused/cancelled. Progress checkpoint saved — tap Download / Resume to continue later.';
+      } else if (isQuotaError(err)) {
+        txt.textContent = `Storage limit error: ${err.message}`;
+      } else {
+        txt.textContent = `Download paused (${err.message}). Checkpoint saved — retry when connectivity improves.`;
+      }
+    } finally {
+      dlBtn.disabled = false;
+      cancelBtn.hidden = true;
+    }
+  }
+
+  renderSimTracks() {
+    const container = $('simTracksList');
+    container.innerHTML = '';
+    const tracks = buildSimulationTracks(this.activePack);
+    if (!tracks.length) {
+      container.innerHTML = '<p class="helper-text">Load or download a corridor pack first to run GPS simulations.</p>';
+      return;
+    }
+    for (const track of tracks) {
+      const card = document.createElement('div');
+      card.className = 'sim-card';
+      const title = document.createElement('strong');
+      title.textContent = track.name;
+      const desc = document.createElement('p');
+      desc.className = 'helper-text';
+      desc.textContent = `${track.description} (${track.fixes.length} fixes)`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-primary btn-sm';
+      btn.textContent = 'Replay Track';
+      btn.addEventListener('click', () => {
+        if (this.watchId !== null) this.stopLiveTrip();
+        this.engine.resetTripState();
+        const intervalMs = Number($('simSpeedSelect').value) || 650;
+        $('simDialog').close();
+        this.simulator.start(track, intervalMs);
+      });
+      card.append(title, desc, btn);
+      container.appendChild(card);
+    }
+  }
+
+  renderSimBanner(st) {
+    const banner = $('simBanner');
+    if (!st.running) {
+      banner.hidden = true;
+      if (st.completed) {
+        $('tripStatusText').textContent = `Simulation finished (${st.total} fixes)`;
+      }
+      return;
+    }
+    banner.hidden = false;
+    $('simBannerTitle').textContent = `Simulating: ${st.trackName}`;
+    $('simBannerMeta').textContent = `Fix ${st.index} of ${st.total} · Running offline road-matching engine`;
+  }
+
+  async refreshHistoryStats() {
+    try {
+      const count = await this.storage.getGpsFixCount();
+      const trips = await this.storage.listTrips();
+      $('gpsStatsText').textContent = `${count} GPS fixes across ${trips.length} recorded trip${trips.length === 1 ? '' : 's'} saved locally on this device.`;
+
+      const ul = $('tripsList');
+      ul.innerHTML = '';
+      if (!trips.length) {
+        ul.innerHTML = '<li class="helper-text">No live trips recorded yet.</li>';
+        return;
+      }
+      for (const t of trips.slice(0, 12)) {
+        const li = document.createElement('li');
+        li.className = 'trip-card';
+        const started = new Date(t.startedAt).toLocaleString();
+        li.innerHTML = `<strong>${t.destinationName}</strong><span class="helper-text">${started} · ${t.fixCount} fixes · Max ${t.maxSpeedKmh} km/h</span>`;
+        ul.appendChild(li);
+      }
+    } catch {
+      $('gpsStatsText').textContent = 'IndexedDB trip history unavailable.';
+    }
+  }
+
+  async exportHistory(format) {
+    const fixes = await this.storage.getAllGpsFixes().catch(() => []);
+    if (!fixes.length) {
+      this.showBanner('Nothing to Export', 'No live GPS fixes have been saved on this device yet.');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    let blob, filename;
+    if (format === 'gpx') {
+      blob = new Blob([buildGpxExport(fixes, 'Road Companion Mozambique')], { type: 'application/gpx+xml' });
+      filename = `road-companion-${stamp}.gpx`;
+    } else {
+      blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), count: fixes.length, fixes }, null, 2)], {
+        type: 'application/json',
+      });
+      filename = `road-companion-${stamp}.json`;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
+}
+
+const app = new RoadCompanionApp();
+window.__roadCompanion = app; // Helpful for debugging & automated inspection
+app.init();

@@ -1,1 +1,38 @@
-{"name":"Road Companion","short_name":"Road Companion","start_url":"./index.html","display":"standalone","background_color":"#112b40","theme_color":"#112b40"}
+{
+  "name": "Road Companion — Mozambique",
+  "short_name": "Road Companion",
+  "description": "Installable, offline-first hands-free road assistance PWA for Mozambique (EN1 corridor to Maxixe, Inhambane Province).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1c26",
+  "theme_color": "#0b1c26",
+  "categories": ["navigation", "travel", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

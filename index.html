@@ -1,1 +1,427 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#112b40"><link rel="manifest" href="manifest.webmanifest"><title>Road Companion</title><style>body{background:#112b40;color:white;font:18px system-ui;padding:18px}main{max-width:560px;margin:auto}section{background:#24495c;border-radius:15px;padding:18px;margin:14px 0}button{padding:14px;margin:5px;border:0;border-radius:10px;background:#a5ebc7;font-weight:bold}#speed{font-size:50px}</style><main><h1>Road Companion</h1><p>Offline-first GPS pilot · Maxixe</p><section><p id="status">GPS inactive</p><div><span id="speed">--</span> km/h</div><p id="coords">No position yet</p><button id="start">Start trip</button><button id="stop">Stop</button><button id="where">Speak location</button></section><section><h2>Journey log</h2><p id="saved"></p><button id="export">Export GPS log</button><button id="clear">Clear log</button></section><section><h2>Road alerts</h2><p>Speed limits: unavailable until verified offline road data is added.</p><p>Live traffic: unavailable without a traffic data source.</p><p>Fuel stations and town alerts: planned for the next version.</p></section><section><h2>Voice</h2><p id="log">Waiting for journey.</p></section><small>GPS requires HTTPS and permission. Keep the browser visible. Background tracking may pause. Follow road signs and do not operate the screen while driving.</small></main><script src="app.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0c1720">
+  <meta name="description" content="Installable, offline-first hands-free road assistance PWA for Mozambique — GPS telemetry, mapped speed limits, settlements, route-ahead services, and local voice alerts to Maxixe.">
+  <title>Road Companion · Mozambique Offline Driving Aid</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#hud-main">Skip to driving display</a>
+
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <img src="./icons/icon.svg" alt="" width="34" height="34" class="brand-icon" aria-hidden="true">
+      <div class="brand-text">
+        <h1>Road Companion</h1>
+        <p class="brand-sub" id="corridorSubtitle">Mozambique EN1 · Maxixe</p>
+      </div>
+    </div>
+
+    <div class="status-pills" aria-label="System status">
+      <span class="pill" id="connPill" data-state="online">Online</span>
+      <span class="pill" id="offlineReadyPill" data-state="checking">Checking cache…</span>
+      <span class="pill" id="gpsAccPill" data-state="idle">GPS off</span>
+    </div>
+  </header>
+
+  <main id="hud-main" class="hud-shell">
+    <!-- Permission / Warning Banner (shown only when needed) -->
+    <section id="alertBanner" class="banner" hidden role="status" aria-live="polite">
+      <div class="banner-body">
+        <strong id="bannerTitle">Notice</strong>
+        <p id="bannerText"></p>
+      </div>
+      <button type="button" id="bannerDismissBtn" class="btn-ghost btn-sm" aria-label="Dismiss notice">Dismiss</button>
+    </section>
+
+    <!-- Active Simulation Indicator -->
+    <section id="simBanner" class="sim-banner" hidden role="status" aria-live="polite">
+      <div>
+        <strong id="simBannerTitle">Simulated GPS Replay</strong>
+        <p id="simBannerMeta" class="muted">Replaying track…</p>
+      </div>
+      <button type="button" id="stopSimBtn" class="btn-danger btn-sm">Stop Replay</button>
+    </section>
+
+    <!-- Primary Driving Instrument Cluster -->
+    <section class="instrument-cluster" aria-label="Speed and trip controls">
+      <div class="speed-stage">
+        <div class="speed-readout" aria-live="off">
+          <div class="speed-value-row">
+            <span id="speedValue" class="speed-number">--</span>
+            <span class="speed-unit">km/h</span>
+          </div>
+          <div class="speed-meta">
+            <span id="tripStatusText">Ready to start</span>
+            <span aria-hidden="true">·</span>
+            <span id="speedSourceText">GPS inactive</span>
+          </div>
+        </div>
+
+        <div class="limit-panel" aria-label="Mapped speed limit">
+          <div id="speedLimitSign" class="limit-sign" data-state="unknown" role="status" aria-live="polite">
+            <span id="speedLimitValue" class="limit-number">?</span>
+            <span id="speedLimitTag" class="limit-tag">UNKNOWN</span>
+          </div>
+          <p id="limitCaption" class="limit-caption">Signs take precedence</p>
+        </div>
+      </div>
+
+      <!-- Large hands-free primary controls -->
+      <div class="primary-actions">
+        <button type="button" id="startStopBtn" class="btn-primary btn-xl" data-running="false">
+          <span id="startStopLabel">Start Trip</span>
+        </button>
+        <div class="secondary-actions">
+          <button type="button" id="muteBtn" class="btn-secondary" aria-pressed="false">Voice On</button>
+          <button type="button" id="speakStatusBtn" class="btn-secondary">Speak Status</button>
+          <button type="button" id="wakeLockBtn" class="btn-secondary" aria-pressed="false">Wake Lock: Off</button>
+        </div>
+      </div>
+
+      <!-- Telemetry micro-strip -->
+      <div class="telemetry-strip">
+        <span id="coordsText" class="mono">Position: awaiting GPS</span>
+        <span id="roadNameText">Road: —</span>
+      </div>
+    </section>
+
+    <!-- Driving Context Cards: Settlement, Next Service Ahead, Destination & ETA -->
+    <section class="context-grid" aria-label="Route context">
+      <article class="card" id="settlementCard">
+        <div class="card-head">
+          <h2>Settlement</h2>
+          <span id="settlementBadge" class="badge">Standby</span>
+        </div>
+        <p id="settlementName" class="card-primary">Awaiting position</p>
+        <p id="settlementDetail" class="card-sub">Major towns enabled (villages optional in Voice &amp; Alerts).</p>
+      </article>
+
+      <article class="card" id="serviceCard">
+        <div class="card-head">
+          <h2>Next Service Ahead</h2>
+          <span id="serviceCatBadge" class="badge">Route-ordered</span>
+        </div>
+        <p id="serviceName" class="card-primary">No position yet</p>
+        <p id="serviceDetail" class="card-sub">Prioritises petrol, hospital, rest, food &amp; repair ahead along EN1.</p>
+        <ul id="moreServicesList" class="mini-service-list" aria-label="Upcoming services"></ul>
+      </article>
+
+      <article class="card" id="destinationCard">
+        <div class="card-head">
+          <h2>Destination</h2>
+          <span id="etaBasisBadge" class="badge">Estimate</span>
+        </div>
+        <p id="destName" class="card-primary">Maxixe, Inhambane Province</p>
+        <p id="destEtaLine" class="card-sub">Start trip or replay a track for distance &amp; ETA estimate.</p>
+      </article>
+    </section>
+
+    <!-- Traffic & Road Incidents Card -->
+    <section class="card traffic-card" aria-label="Traffic and road incidents">
+      <div class="card-head">
+        <h2>Traffic &amp; Incidents</h2>
+        <span id="trafficStatusBadge" class="badge" data-tone="neutral">No live provider</span>
+      </div>
+      <p id="trafficSummary" class="card-sub">No live Mozambique traffic feed connected. Cannot report live incidents.</p>
+      <ul id="trafficItemsList" class="incident-list" hidden></ul>
+    </section>
+
+    <!-- Concise Alert Log -->
+    <section class="card log-card" aria-label="Recent road alerts">
+      <div class="card-head">
+        <h2>Alert Log</h2>
+        <button type="button" id="clearAlertsBtn" class="btn-ghost btn-sm">Clear</button>
+      </div>
+      <ul id="alertLogList" class="alert-log" aria-live="polite">
+        <li class="alert-empty">No road alerts yet. Start a trip or run a parked simulation.</li>
+      </ul>
+    </section>
+
+    <!-- Parked Setup Toolbar -->
+    <nav class="parked-nav" aria-label="Parked setup and tools">
+      <button type="button" class="nav-btn" data-open-dialog="dataDialog">Offline Data</button>
+      <button type="button" class="nav-btn" data-open-dialog="voiceDialog">Voice &amp; Alerts</button>
+      <button type="button" class="nav-btn" data-open-dialog="simDialog">Simulate</button>
+      <button type="button" class="nav-btn" data-open-dialog="privacyDialog">Logs &amp; Privacy</button>
+    </nav>
+
+    <footer class="safety-footer">
+      <p>
+        <strong>Supplementary driving aid only:</strong> posted road signs always take precedence over mapped data.
+        Keep the screen visible while navigating; Android Chrome may pause GPS or speech if backgrounded or locked.
+        Map data <span id="footerAttribution">&copy; OpenStreetMap contributors (ODbL).</span>
+      </p>
+    </footer>
+  </main>
+
+  <!-- DIALOG 1: OFFLINE DATA & CORRIDOR DOWNLOADS -->
+  <dialog id="dataDialog" class="modal" aria-labelledby="dataDialogTitle">
+    <div class="modal-header">
+      <h2 id="dataDialogTitle">Offline Data &amp; Corridor Packs</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Offline Readiness</h3>
+        <ul class="checklist" id="readinessChecklist">
+          <li id="chkSw">Service Worker: checking…</li>
+          <li id="chkShell">App Shell Cache: checking…</li>
+          <li id="chkDb">IndexedDB Corridor Pack: checking…</li>
+          <li id="chkPersist">Persistent Storage: checking…</li>
+          <li id="chkVoice">Local Offline Voice: checking…</li>
+        </ul>
+        <div class="row-actions">
+          <button type="button" id="requestPersistBtn" class="btn-secondary btn-sm">Request Persistent Storage</button>
+          <button type="button" id="recheckOfflineBtn" class="btn-ghost btn-sm">Re-verify</button>
+        </div>
+        <p id="storageQuotaText" class="helper-text">Calculating device storage…</p>
+      </div>
+
+      <div class="panel-box">
+        <h3>Download Route Corridor (While Parked)</h3>
+        <p class="helper-text">
+          Downloads structured route geometry (OSRM) and OpenStreetMap road limits, towns &amp; POIs in resumable chunks.
+          Never bulk-downloads map tiles.
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Start point</span>
+            <select id="dlOriginSelect">
+              <option value="gps">Current GPS position (if available)</option>
+              <option value="maputo" selected>Maputo (-25.97, 32.57)</option>
+              <option value="xai-xai">Xai-Xai, Gaza (-25.05, 33.64)</option>
+              <option value="vilankulo">Vilankulo, Inhambane (-22.01, 35.31)</option>
+              <option value="beira">Beira, Sofala (-19.84, 34.84)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Destination</span>
+            <select id="dlDestSelect">
+              <option value="maxixe" selected>Maxixe, Inhambane Province</option>
+              <option value="inhambane">Inhambane City</option>
+              <option value="maputo">Maputo</option>
+              <option value="xai-xai">Xai-Xai, Gaza</option>
+              <option value="vilankulo">Vilankulo, Inhambane</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>App storage cap (MB)</span>
+            <input type="number" id="storageLimitInput" min="5" max="250" step="5" value="50">
+          </label>
+        </div>
+        <div class="progress-wrap" id="dlProgressWrap" hidden>
+          <progress id="dlProgressBar" max="100" value="0"></progress>
+          <p id="dlProgressText" class="helper-text"></p>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="downloadCorridorBtn" class="btn-primary btn-sm">Download / Resume Corridor</button>
+          <button type="button" id="cancelDownloadBtn" class="btn-danger btn-sm" hidden>Cancel</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Stored Corridor Packs (IndexedDB)</h3>
+        <div id="packsList" class="packs-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 2: VOICE, ALERTS & DISPLAY SETTINGS -->
+  <dialog id="voiceDialog" class="modal" aria-labelledby="voiceDialogTitle">
+    <div class="modal-header">
+      <h2 id="voiceDialogTitle">Voice, Alerts &amp; Display</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Speech Synthesis (Offline Local Voice Preferred)</h3>
+        <p id="voiceDiagText" class="helper-text">Checking installed voices…</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Language</span>
+            <select id="langSelect">
+              <option value="en-GB">English (UK)</option>
+              <option value="en-US">English (US)</option>
+              <option value="pt-MZ">Português (Moçambique / PT)</option>
+              <option value="pt-PT">Português (Portugal)</option>
+              <option value="pt-BR">Português (Brasil)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Voice</span>
+            <select id="voiceSelect">
+              <option value="">Auto (prefer local offline voice)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Volume (<span id="volumeValueText">100%</span>)</span>
+            <input type="range" id="volumeRange" min="0" max="1" step="0.05" value="1">
+          </label>
+          <label class="field">
+            <span>Speech rate (<span id="rateValueText">1.0×</span>)</span>
+            <input type="range" id="rateRange" min="0.8" max="1.3" step="0.05" value="1">
+          </label>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="testSpeechBtn" class="btn-secondary btn-sm">Test Offline Speech</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Alert Categories</h3>
+        <div class="switch-list">
+          <label class="switch-row">
+            <span>Mapped speed limit changes</span>
+            <input type="checkbox" switch id="togSpeedLimit" checked>
+          </label>
+          <label class="switch-row">
+            <span>Speeding warning (mapped zones only)</span>
+            <input type="checkbox" switch id="togSpeeding" checked>
+          </label>
+          <label class="field inline-field">
+            <span>Speeding tolerance (+km/h)</span>
+            <input type="number" id="speedingTolInput" min="0" max="20" step="1" value="5">
+          </label>
+          <label class="switch-row">
+            <span>Major towns &amp; districts</span>
+            <input type="checkbox" switch id="togSettlements" checked>
+          </label>
+          <label class="switch-row">
+            <span>Include smaller villages</span>
+            <input type="checkbox" switch id="togVillages">
+          </label>
+          <label class="switch-row">
+            <span>Nearby services ahead along route</span>
+            <input type="checkbox" switch id="togPois" checked>
+          </label>
+        </div>
+
+        <fieldset class="chip-fieldset">
+          <legend>Service types to monitor</legend>
+          <label class="chip-check"><input type="checkbox" id="catFuel" checked> Petrol</label>
+          <label class="chip-check"><input type="checkbox" id="catHospital" checked> Hospital</label>
+          <label class="chip-check"><input type="checkbox" id="catRepair" checked> Repair</label>
+          <label class="chip-check"><input type="checkbox" id="catRest" checked> Rest stop</label>
+          <label class="chip-check"><input type="checkbox" id="catRestaurant" checked> Restaurant</label>
+        </fieldset>
+      </div>
+
+      <div class="panel-box">
+        <h3>Display, Power &amp; Live Traffic Provider</h3>
+        <div class="form-grid">
+          <label class="field">
+            <span>Theme (Day / Night cockpit)</span>
+            <select id="themeSelect">
+              <option value="auto">Auto (system)</option>
+              <option value="light">Daylight (high contrast light)</option>
+              <option value="dark">Night driving (low glare dark)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>GPS accuracy cutoff (metres)</span>
+            <input type="number" id="maxAccInput" min="15" max="150" step="5" value="50">
+          </label>
+        </div>
+        <label class="switch-row">
+          <span>Auto-request Screen Wake Lock during trips (increases battery drain)</span>
+          <input type="checkbox" switch id="togWakeLock" checked>
+        </label>
+        <p class="helper-text">
+          Keeping the screen awake prevents Android Chrome from pausing GPS/speech, but uses more battery. Plug into a car charger for long journeys.
+        </p>
+
+        <div class="form-grid" style="margin-top:0.75rem">
+          <label class="field">
+            <span>Optional Live Traffic Feed URL (Open511 / GeoJSON / JSON)</span>
+            <input type="url" id="trafficUrlInput" placeholder="https://… (leave blank if none)">
+          </label>
+          <label class="field">
+            <span>Mark cached traffic stale after (minutes)</span>
+            <input type="number" id="trafficStaleInput" min="1" max="120" value="15">
+          </label>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="refreshTrafficBtn" class="btn-secondary btn-sm">Refresh Traffic Now</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 3: SIMULATOR & ACCEPTANCE TESTS -->
+  <dialog id="simDialog" class="modal" aria-labelledby="simDialogTitle">
+    <div class="modal-header">
+      <h2 id="simDialogTitle">GPS Replay &amp; Acceptance Tests</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>Replay Simulated Mozambique GPS Tracks</h3>
+        <p class="helper-text">
+          Feeds realistic GPS coordinates through the exact same offline road-matching, speed-limit, hysteresis, and POI engine so you can verify alerts while parked.
+        </p>
+        <label class="field">
+          <span>Playback interval</span>
+          <select id="simSpeedSelect">
+            <option value="1200">Normal (1.2s per fix)</option>
+            <option value="650" selected>Fast (0.65s per fix)</option>
+            <option value="250">Rapid test (0.25s per fix)</option>
+          </select>
+        </label>
+        <div id="simTracksList" class="sim-list"></div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Traffic Staleness &amp; Quota Failure Tests</h3>
+        <p class="helper-text">Verify stale/offline traffic labeling and storage quota protection without driving.</p>
+        <div class="row-actions">
+          <button type="button" id="simLiveTrafficBtn" class="btn-secondary btn-sm">Inject Fresh Traffic Report</button>
+          <button type="button" id="simStaleTrafficBtn" class="btn-secondary btn-sm">Inject Stale Report (25m old)</button>
+          <button type="button" id="simQuotaFailBtn" class="btn-secondary btn-sm">Test Storage Limit Error</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DIALOG 4: TRIP LOGS & PRIVACY -->
+  <dialog id="privacyDialog" class="modal" aria-labelledby="privacyDialogTitle">
+    <div class="modal-header">
+      <h2 id="privacyDialogTitle">Trip History &amp; Privacy</h2>
+      <button type="button" class="btn-ghost btn-sm" data-close-dialog>Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-box">
+        <h3>On-Device Location Privacy</h3>
+        <p class="helper-text">
+          Your GPS coordinates and trip history remain strictly on this device in IndexedDB.
+          No third-party location tracking or background sharing is performed.
+          External network requests only occur when you explicitly tap <strong>Download Corridor</strong> (OSRM/Overpass)
+          or configure a live traffic feed URL.
+        </p>
+        <p id="gpsStatsText" class="stat-line">0 GPS fixes saved locally.</p>
+        <div class="row-actions">
+          <button type="button" id="exportJsonBtn" class="btn-secondary btn-sm">Export JSON</button>
+          <button type="button" id="exportGpxBtn" class="btn-secondary btn-sm">Export GPX</button>
+          <button type="button" id="deleteHistoryBtn" class="btn-danger btn-sm">Delete All GPS History</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Recorded Trips</h3>
+        <ul id="tripsList" class="trips-list">
+          <li class="helper-text">No trips recorded yet.</li>
+        </ul>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+/**
+ * Pure geospatial math and route-matching helpers for Road Companion.
+ * Zero external dependencies; runs identically in Browser and Node tests.
+ */
+
+const EARTH_RADIUS_M = 6371000;
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+
+export function haversineMeters(lat1, lon1, lat2, lon2) {
+  const dLat = (lat2 - lat1) * DEG_TO_RAD;
+  const dLon = (lon2 - lon1) * DEG_TO_RAD;
+  const rLat1 = lat1 * DEG_TO_RAD;
+  const rLat2 = lat2 * DEG_TO_RAD;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLon = Math.sin(dLon / 2);
+  const a = sinLat * sinLat + Math.cos(rLat1) * Math.cos(rLat2) * sinLon * sinLon;
+  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+export function initialBearingDeg(lat1, lon1, lat2, lon2) {
+  const rLat1 = lat1 * DEG_TO_RAD;
+  const rLat2 = lat2 * DEG_TO_RAD;
+  const dLon = (lon2 - lon1) * DEG_TO_RAD;
+  const y = Math.sin(dLon) * Math.cos(rLat2);
+  const x =
+    Math.cos(rLat1) * Math.sin(rLat2) -
+    Math.sin(rLat1) * Math.cos(rLat2) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * RAD_TO_DEG) + 360) % 360;
+}
+
+export function angleDiffDeg(a, b) {
+  const diff = Math.abs(((a - b + 540) % 360) - 180);
+  return diff;
+}
+
+export function bidirectionalAlignmentDeg(headingDeg, segmentBearingDeg) {
+  const forward = angleDiffDeg(headingDeg, segmentBearingDeg);
+  const reverse = angleDiffDeg(headingDeg, (segmentBearingDeg + 180) % 360);
+  return Math.min(forward, reverse);
+}
+
+/**
+ * Projects point (lat, lon) onto segment A -> B using local tangent-plane approximation.
+ */
+export function projectPointToSegment(lat, lon, aLat, aLon, bLat, bLon) {
+  const cosLat = Math.cos(((aLat + bLat) * 0.5) * DEG_TO_RAD);
+  const mPerDegLat = 111132.92;
+  const mPerDegLon = 111319.49 * Math.max(0.01, cosLat);
+
+  const ax = 0;
+  const ay = 0;
+  const bx = (bLon - aLon) * mPerDegLon;
+  const by = (bLat - aLat) * mPerDegLat;
+  const px = (lon - aLon) * mPerDegLon;
+  const py = (lat - aLat) * mPerDegLat;
+
+  const segLenSq = bx * bx + by * by;
+  let t = 0;
+  if (segLenSq > 1e-6) {
+    t = Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / segLenSq));
+  }
+
+  const projX = ax + t * bx;
+  const projY = ay + t * by;
+  const dx = px - projX;
+  const dy = py - projY;
+  const distMeters = Math.hypot(dx, dy);
+
+  const projLat = aLat + t * (bLat - aLat);
+  const projLon = aLon + t * (bLon - aLon);
+  const segmentBearingDeg = segLenSq > 1e-6 ? initialBearingDeg(aLat, aLon, bLat, bLon) : 0;
+
+  return {
+    distMeters,
+    fraction: t,
+    projLat,
+    projLon,
+    segmentBearingDeg,
+    segmentLengthMeters: Math.sqrt(segLenSq),
+  };
+}
+
+/**
+ * Computes cumulative distance array in km for a polyline of [lat, lon] points.
+ */
+export function buildCumulativeDistKm(points) {
+  if (!points || points.length === 0) return [];
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) {
+    const segM = haversineMeters(
+      points[i - 1][0],
+      points[i - 1][1],
+      points[i][0],
+      points[i][1],
+    );
+    cum.push(cum[i - 1] + segM / 1000);
+  }
+  return cum;
+}
+
+/**
+ * Matches a GPS point to a route polyline.
+ */
+export function matchPointToRoute(lat, lon, routePoints, cumDistKm, options = {}) {
+  const maxOnRouteMeters = options.maxOnRouteMeters ?? 1500;
+  if (!routePoints || routePoints.length < 2) {
+    return { onRoute: false, reason: 'no-route-geometry' };
+  }
+
+  const cum = cumDistKm && cumDistKm.length === routePoints.length
+    ? cumDistKm
+    : buildCumulativeDistKm(routePoints);
+
+  let bestDist = Infinity;
+  let bestIdx = 0;
+  let bestProj = null;
+
+  for (let i = 0; i < routePoints.length - 1; i++) {
+    const a = routePoints[i];
+    const b = routePoints[i + 1];
+    // Fast bounding check (~0.05 deg ~ 5.5 km) before projection when we already have a close hit
+    if (bestDist < 2000) {
+      const minLat = Math.min(a[0], b[0]) - 0.03;
+      const maxLat = Math.max(a[0], b[0]) + 0.03;
+      const minLon = Math.min(a[1], b[1]) - 0.03;
+      const maxLon = Math.max(a[1], b[1]) + 0.03;
+      if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+    }
+
+    const proj = projectPointToSegment(lat, lon, a[0], a[1], b[0], b[1]);
+    if (proj.distMeters < bestDist) {
+      bestDist = proj.distMeters;
+      bestIdx = i;
+      bestProj = proj;
+    }
+  }
+
+  const totalKm = cum[cum.length - 1];
+  const segStartKm = cum[bestIdx];
+  const segEndKm = cum[bestIdx + 1];
+  const routeKm = segStartKm + bestProj.fraction * (segEndKm - segStartKm);
+  const remainingKm = Math.max(0, totalKm - routeKm);
+
+  return {
+    onRoute: bestDist <= maxOnRouteMeters,
+    distMeters: bestDist,
+    routeKm,
+    totalKm,
+    remainingKm,
+    segIndex: bestIdx,
+    segmentBearingDeg: bestProj.segmentBearingDeg,
+    projLat: bestProj.projLat,
+    projLon: bestProj.projLon,
+  };
+}
+
+/**
+ * Matches a GPS position to a mapped road segment with an explicit speed limit.
+ * Never infers speed limits if no mapped segment matches confidently.
+ */
+export function matchRoadSegment(lat, lon, headingDeg, speedKmh, roadSegments, options = {}) {
+  const maxSnapMeters = options.maxSnapMeters ?? 65;
+  const maxAlignmentDeg = options.maxAlignmentDeg ?? 55;
+  const minSpeedForHeadingKmh = options.minSpeedForHeadingKmh ?? 10;
+
+  if (!roadSegments || roadSegments.length === 0) {
+    return { matched: false, reason: 'no-mapped-segments' };
+  }
+
+  const checkHeading =
+    headingDeg != null &&
+    Number.isFinite(headingDeg) &&
+    speedKmh != null &&
+    speedKmh >= minSpeedForHeadingKmh;
+
+  let best = null;
+
+  for (const seg of roadSegments) {
+    if (!seg.points || seg.points.length < 2) continue;
+    // Quick bbox reject on endpoints/min-max
+    let segBestDist = Infinity;
+    let segBestBearing = 0;
+
+    for (let i = 0; i < seg.points.length - 1; i++) {
+      const a = seg.points[i];
+      const b = seg.points[i + 1];
+      if (Math.abs(lat - a[0]) > 0.04 && Math.abs(lat - b[0]) > 0.04) continue;
+      if (Math.abs(lon - a[1]) > 0.04 && Math.abs(lon - b[1]) > 0.04) continue;
+
+      const proj = projectPointToSegment(lat, lon, a[0], a[1], b[0], b[1]);
+      if (proj.distMeters < segBestDist) {
+        segBestDist = proj.distMeters;
+        segBestBearing = proj.segmentBearingDeg;
+      }
+    }
+
+    if (segBestDist > maxSnapMeters) continue;
+
+    let alignmentDeg = 0;
+    if (checkHeading) {
+      alignmentDeg = bidirectionalAlignmentDeg(headingDeg, segBestBearing);
+      if (alignmentDeg > maxAlignmentDeg) continue;
+    }
+
+    // Score prefers closer distance and better heading alignment
+    const score = segBestDist + alignmentDeg * 0.5;
+    if (!best || score < best.score) {
+      best = {
+        matched: true,
+        segment: seg,
+        distMeters: segBestDist,
+        alignmentDeg,
+        score,
+      };
+    }
+  }
+
+  if (!best) {
+    return { matched: false, reason: 'no-confident-segment-match' };
+  }
+  return best;
+}
+
+/**
+ * Ranks POIs prioritising services AHEAD along the route rather than raw straight-line proximity.
+ */
+export function rankServicesAhead(position, routeMatch, pois, destination, options = {}) {
+  const maxAheadKm = options.maxAheadKm ?? 65;
+  const maxCorridorOffsetM = options.maxCorridorOffsetM ?? 3500;
+  const allowedCategories = options.allowedCategories ?? null; // Set or null
+
+  if (!pois || pois.length === 0) return [];
+
+  const { lat, lon, headingDeg, speedKmh } = position;
+  const refBearing =
+    headingDeg != null && Number.isFinite(headingDeg) && (speedKmh ?? 0) >= 8
+      ? headingDeg
+      : destination
+        ? initialBearingDeg(lat, lon, destination.lat, destination.lon)
+        : null;
+
+  const ranked = [];
+
+  for (const poi of pois) {
+    if (allowedCategories && !allowedCategories.has(poi.category)) continue;
+
+    const straightMeters = haversineMeters(lat, lon, poi.lat, poi.lon);
+    const straightKm = straightMeters / 1000;
+
+    if (routeMatch && routeMatch.onRoute && poi.routeKm != null) {
+      const aheadKm = poi.routeKm - routeMatch.routeKm;
+      const offsetM = poi.corridorOffsetMeters ?? straightMeters;
+
+      // Ignore services already passed behind the vehicle (> 250m behind)
+      if (aheadKm < -0.25) continue;
+      if (aheadKm > maxAheadKm) continue;
+      if (offsetM > maxCorridorOffsetM) continue;
+
+      const effectiveAheadKm = Math.max(0, aheadKm);
+      // Penalize off-highway detours so right-on-route services rank higher
+      const detourPenaltyKm = (offsetM / 1000) * 2.2;
+      const rankScore = effectiveAheadKm + detourPenaltyKm;
+
+      ranked.push({
+        ...poi,
+        distanceAheadKm: Number(effectiveAheadKm.toFixed(1)),
+        straightDistanceKm: Number(straightKm.toFixed(1)),
+        corridorOffsetMeters: Math.round(offsetM),
+        distanceBasis: 'route',
+        rankScore,
+      });
+    } else {
+      // Off-corridor fallback: use bearing toward destination or travel heading
+      if (straightKm > maxAheadKm) continue;
+      let angleOff = 0;
+      if (refBearing != null) {
+        const bearingToPoi = initialBearingDeg(lat, lon, poi.lat, poi.lon);
+        angleOff = angleDiffDeg(refBearing, bearingToPoi);
+        // Exclude services behind driver unless right next to them (< 400m)
+        if (angleOff > 75 && straightMeters > 400) continue;
+      }
+
+      const lateralPenaltyKm = straightKm * Math.sin(angleOff * DEG_TO_RAD) * 1.5;
+      const rankScore = straightKm + lateralPenaltyKm;
+
+      ranked.push({
+        ...poi,
+        distanceAheadKm: Number(straightKm.toFixed(1)),
+        straightDistanceKm: Number(straightKm.toFixed(1)),
+        bearingOffsetDeg: Math.round(angleOff),
+        distanceBasis: 'bearing-estimate',
+        rankScore,
+      });
+    }
+  }
+
+  ranked.sort((a, b) => a.rankScore - b.rankScore);
+  return ranked;
+}
+
+/**
+ * Estimates remaining distance and ETA to destination.
+ * Always explicitly labels whether the estimate is route-corridor based or straight-line fallback.
+ */
+export function computeDestinationEstimate(position, routeMatch, pack, destination, recentSpeedKmh) {
+  if (!destination) {
+    return { available: false, reason: 'no-destination' };
+  }
+
+  const straightKm = haversineMeters(
+    position.lat,
+    position.lon,
+    destination.lat,
+    destination.lon,
+  ) / 1000;
+
+  let remainingKm = null;
+  let basis = 'straight-line-fallback';
+  let reliableRoute = false;
+
+  if (routeMatch && routeMatch.onRoute && Number.isFinite(routeMatch.remainingKm)) {
+    remainingKm = routeMatch.remainingKm;
+    basis = 'cached-route-corridor';
+    reliableRoute = true;
+  } else {
+    // Do not pretend straight-line distance is a road route
+    remainingKm = straightKm;
+    basis = 'straight-line-fallback';
+    reliableRoute = false;
+  }
+
+  // Average speed estimate: blend current smoothed speed (when cruising) with EN1 historical average (~70 km/h)
+  const packAvgKmh =
+    pack?.coverage?.corridorLengthKm && pack?.coverage?.estimatedDurationSec
+      ? (pack.coverage.corridorLengthKm / (pack.coverage.estimatedDurationSec / 3600))
+      : 72;
+
+  let speedForEtaKmh = packAvgKmh;
+  if (recentSpeedKmh != null && recentSpeedKmh >= 25 && recentSpeedKmh <= 130) {
+    speedForEtaKmh = recentSpeedKmh * 0.45 + packAvgKmh * 0.55;
+  }
+
+  const etaMinutes = Math.max(1, Math.round((remainingKm / Math.max(20, speedForEtaKmh)) * 60));
+  const etaDate = new Date((position.timestamp ?? Date.now()) + etaMinutes * 60000);
+
+  return {
+    available: true,
+    reliableRoute,
+    basis,
+    destinationName: destination.name,
+    remainingKm: Number(remainingKm.toFixed(1)),
+    straightKm: Number(straightKm.toFixed(1)),
+    etaMinutes,
+    etaIso: etaDate.toISOString(),
+    assumedSpeedKmh: Math.round(speedForEtaKmh),
+  };
+}
