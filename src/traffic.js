@@ -677,18 +677,15 @@ export class TrafficManager {
     ) {
       this.lastFlowAlertAt = now;
       const isPt = String(this.language || 'pt-PT').toLowerCase().startsWith('pt');
-      const aheadText = isPt
-        ? (state.flow.probeAheadKm > 0 ? ` a ${state.flow.probeAheadKm} quilómetros` : ' à frente')
-        : (state.flow.probeAheadKm > 0 ? ` in ${state.flow.probeAheadKm} kilometres` : ' ahead');
       freshItems.unshift({
         id: `flow-${now}`,
         title: isPt
           ? (state.flow.roadClosure
-              ? `Possível corte de estrada detetado${aheadText}`
-              : `Trânsito lento${aheadText}: circulação a ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`)
+              ? 'Possível corte de estrada detetado'
+              : `Trânsito lento: circulação a ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`)
           : (state.flow.roadClosure
-              ? `Possible road closure detected${aheadText}`
-              : `Slow traffic${aheadText}: moving at ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`),
+              ? 'Possible road closure detected'
+              : `Slow traffic: moving at ${state.flow.currentSpeedKmh} km/h (normal ${state.flow.freeFlowSpeedKmh})`),
         distanceAheadKm: state.flow.probeAheadKm || null,
         severity: state.flow.roadClosure ? 'critical' : 'moderate',
       });

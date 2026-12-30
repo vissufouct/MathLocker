@@ -27,6 +27,8 @@ export const DEFAULT_SETTINGS = {
   wakeLockEnabled: true,
   theme: 'auto', // 'auto' | 'light' | 'dark'
   maxAccuracyMeters: 50,
+  vehicleClass: 'A', // 'A' (60/120 passenger) | 'B' (60/100 light goods)
+  noviceDriver: false, // < 1 year licence: 90 km/h legal max cap (Art. 33)
   speedLimitAlerts: true,
   earlySpeedWarning: true,
   earlyWarningMeters: 800,
@@ -92,9 +94,45 @@ function formatDistSpeech(meters, km, isPt) {
   return isPt ? `${kmStr} quilómetros` : `${kmStr} kilometres`;
 }
 
+/**
+ * Computes estimated arrival time in minutes for a distance ahead, blending live moving speed
+ * with realistic EN1 reference speed so announcements stay stable and useful.
+ */
+export function estimateArrivalMinutes(distanceKm, currentSpeedKmh = null, fallbackSpeedKmh = 75) {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 0;
+  let speed = fallbackSpeedKmh;
+  if (currentSpeedKmh != null && Number.isFinite(currentSpeedKmh) && currentSpeedKmh >= 20 && currentSpeedKmh <= 140) {
+    speed = currentSpeedKmh * 0.65 + fallbackSpeedKmh * 0.35;
+  }
+  return (distanceKm / Math.max(20, speed)) * 60;
+}
+
+export function formatEtaSpeech(distanceKm, currentSpeedKmh, isPt, fallbackSpeedKmh = 75) {
+  const mins = estimateArrivalMinutes(distanceKm, currentSpeedKmh, fallbackSpeedKmh);
+  if (mins < 0.75) {
+    return isPt ? 'menos de 1 minuto' : 'less than 1 minute';
+  }
+  const rounded = Math.round(mins);
+  if (rounded <= 1) {
+    return isPt ? 'cerca de 1 minuto' : 'about 1 minute';
+  }
+  if (rounded < 60) {
+    return isPt ? `cerca de ${rounded} minutos` : `about ${rounded} minutes`;
+  }
+  const h = Math.floor(rounded / 60);
+  const m = rounded % 60;
+  if (isPt) {
+    const hLabel = h === 1 ? '1 hora' : `${h} horas`;
+    return m ? `cerca de ${hLabel} e ${m} minutos` : `cerca de ${hLabel}`;
+  }
+  const hLabel = h === 1 ? '1 hour' : `${h} hours`;
+  return m ? `about ${hLabel} and ${m} minutes` : `about ${hLabel}`;
+}
+
 export class RoadEngine {
   constructor(options = {}) {
     this.pack = options.pack ?? null;
+    this.blueprint = options.blueprint ?? null;
     this.destination = options.destination ?? this.pack?.destination ?? {
       name: 'Maxixe, Inhambane Province',
       lat: -23.8597,
@@ -116,6 +154,10 @@ export class RoadEngine {
     if (pack?.destination && !this._customDestination) {
       this.destination = pack.destination;
     }
+  }
+
+  setBlueprint(blueprint) {
+    this.blueprint = blueprint;
   }
 
   setDestination(destination) {
@@ -289,22 +331,33 @@ export class RoadEngine {
           this.wasKnownLimit = true;
 
           if (this.settings.speedLimitAlerts && previousLimit !== candidateLimit) {
-            const dedupKey = `speed-limit:${candidateLimit}`;
-            if (this._canEmit(dedupKey, now, 30000)) {
-              alerts.push({
-                id: `al-${now}-limit`,
-                category: 'speed_limit',
-                priority: 2,
-                dedupKey,
-                shortLabel: isPt
-                  ? `Limite mapeado ${candidateLimit} km/h`
-                  : `Mapped limit ${candidateLimit} km/h`,
-                text: isPt
-                  ? `Limite de velocidade mapeado: ${candidateLimit} quilómetros por hora. Respeite os sinais na estrada.`
-                  : `Mapped speed limit ${candidateLimit} kilometres per hour. Follow posted road signs.`,
-                timestamp: now,
-                meta: { limitKmh: candidateLimit, road: matchedRoadName },
-              });
+            // Blueprint V2.0 rule: do NOT announce speed increases on exit without verified signage
+            const isUnverifiedIncrease =
+              previousLimit != null &&
+              candidateLimit > previousLimit &&
+              roadMatch.segment?.status !== 'verified' &&
+              !roadMatch.segment?.verified_at;
+
+            if (!isUnverifiedIncrease) {
+              const dedupKey = `speed-limit:${candidateLimit}`;
+              if (this._canEmit(dedupKey, now, 30000)) {
+                const effectiveDisplayLimit =
+                  this.settings.noviceDriver && candidateLimit > 90 ? 90 : candidateLimit;
+                alerts.push({
+                  id: `al-${now}-limit`,
+                  category: 'speed_limit',
+                  priority: 2,
+                  dedupKey,
+                  shortLabel: isPt
+                    ? `Limite mapeado ${effectiveDisplayLimit} km/h`
+                    : `Mapped limit ${effectiveDisplayLimit} km/h`,
+                  text: isPt
+                    ? `Limite de velocidade mapeado: ${effectiveDisplayLimit} quilómetros por hora. Respeite os sinais na estrada.`
+                    : `Mapped speed limit ${effectiveDisplayLimit} kilometres per hour. Follow posted road signs.`,
+                  timestamp: now,
+                  meta: { limitKmh: effectiveDisplayLimit, road: matchedRoadName },
+                });
+              }
             }
           }
         } else {
@@ -352,11 +405,17 @@ export class RoadEngine {
         }
       }
 
-      // 5. Speeding warning with tolerance & hysteresis
-      if (mappedLimitKmh != null && speedKmh != null) {
+      // 5. Speeding warning with tolerance, hysteresis & Blueprint Art. 33 novice 90 km/h cap
+      // Never trigger numeric speeding alerts from unvalidated blueprint zones; only from mapped/verified limits or novice 90 km/h statutory cap
+      const effectiveSpeedLimit =
+        mappedLimitKmh != null
+          ? (this.settings.noviceDriver ? Math.min(mappedLimitKmh, 90) : mappedLimitKmh)
+          : (this.settings.noviceDriver ? 90 : null);
+
+      if (effectiveSpeedLimit != null && speedKmh != null) {
         const tol = Math.max(0, Number(this.settings.speedingToleranceKmh ?? 5));
-        const warnAt = mappedLimitKmh + tol;
-        const resetAt = mappedLimitKmh + Math.max(0, tol - 4);
+        const warnAt = effectiveSpeedLimit + tol;
+        const resetAt = effectiveSpeedLimit + Math.max(0, tol - 4);
 
         if (speedKmh >= warnAt) {
           speeding = true;
@@ -368,19 +427,28 @@ export class RoadEngine {
           ) {
             this.speedingActive = true;
             this.lastSpeedingAlertAt = now;
+            const noviceOnly = mappedLimitKmh == null || (this.settings.noviceDriver && mappedLimitKmh > 90);
             alerts.push({
               id: `al-${now}-speeding`,
               category: 'speeding',
               priority: 1,
-              dedupKey: `speeding:${mappedLimitKmh}`,
+              dedupKey: `speeding:${effectiveSpeedLimit}`,
               shortLabel: isPt
-                ? `Velocidade ${speedKmh} em zona de ${mappedLimitKmh}`
-                : `Speed ${speedKmh} in ${mappedLimitKmh} zone`,
+                ? (noviceOnly
+                    ? `Velocidade ${speedKmh} (máx. 90 km/h recém-habilitado)`
+                    : `Velocidade ${speedKmh} em zona de ${effectiveSpeedLimit}`)
+                : (noviceOnly
+                    ? `Speed ${speedKmh} (90 km/h novice driver max)`
+                    : `Speed ${speedKmh} in ${effectiveSpeedLimit} zone`),
               text: isPt
-                ? `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite mapeado é de ${mappedLimitKmh}.`
-                : `Speed ${speedKmh} kilometres per hour. Mapped limit is ${mappedLimitKmh}.`,
+                ? (noviceOnly
+                    ? `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite legal máximo para condutor recém-habilitado é 90.`
+                    : `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite mapeado é de ${effectiveSpeedLimit}.`)
+                : (noviceOnly
+                    ? `Attention: speed ${speedKmh} kilometres per hour. Novice driver maximum is 90.`
+                    : `Speed ${speedKmh} kilometres per hour. Mapped limit is ${effectiveSpeedLimit}.`),
               timestamp: now,
-              meta: { speedKmh, limitKmh: mappedLimitKmh },
+              meta: { speedKmh, limitKmh: effectiveSpeedLimit, noviceCap: noviceOnly },
             });
           }
         } else {
@@ -437,7 +505,7 @@ export class RoadEngine {
               priority: 2,
               dedupKey: `settlement:${s.id}`,
               shortLabel: isPt ? `A entrar em ${s.name}` : `Entering ${s.name}`,
-              text: isPt ? `A entrar em ${s.name}${districtNote}.` : `Entering ${s.name}${districtNote}.`,
+              text: isPt ? `A entrar em ${s.name}${districtNote}. Respeite a sinalização.` : `Entering ${s.name}${districtNote}. Follow road signs.`,
               timestamp: now,
               meta: { settlement: s, placeLabel },
             });
@@ -463,7 +531,7 @@ export class RoadEngine {
       }
     }
 
-    // 7. Services ahead along route (with opening hours verification)
+    // 7. Services ahead along route (with opening hours verification & estimate minutes)
     const enabledCategories = new Set(
       Object.entries(this.settings.poiCategories || {})
         .filter(([, enabled]) => enabled)
@@ -493,7 +561,7 @@ export class RoadEngine {
       servicesDisclosure = 'No mapped services in enabled categories within 65 km ahead.';
     }
 
-    // Announce approaching service ahead (within 0.2..3.5 km ahead, once per 30 min per POI)
+    // Announce approaching service ahead (within 0.2..3.5 km ahead, once per 30 min per POI, with estimate minutes)
     if (this.settings.poiAlerts && gpsQuality !== 'poor' && nextServices.length > 0) {
       for (const poi of nextServices) {
         const triggerKm = poi.category === 'restaurant' ? 2.0 : 3.5;
@@ -505,6 +573,7 @@ export class RoadEngine {
               ? (POI_CATEGORY_LABELS_PT[poi.category] || 'Serviço')
               : (POI_CATEGORY_LABELS[poi.category] || 'Service');
             const distText = formatDistSpeech(poi.distanceAheadKm * 1000, poi.distanceAheadKm, isPt);
+            const etaText = formatEtaSpeech(poi.distanceAheadKm, smoothedSpeedKmh, isPt);
             const hoursNote = isPt
               ? (poi.openingHoursVerified ? `Horário indicado: ${poi.openingHours}.` : 'Horário de funcionamento não confirmado.')
               : (poi.openingHoursVerified ? `Listed hours: ${poi.openingHours}.` : 'Opening hours unverified.');
@@ -513,10 +582,10 @@ export class RoadEngine {
               category: 'poi',
               priority: 3,
               dedupKey: `poi:${poi.id}`,
-              shortLabel: `${catLabel}: ${poi.name} (${poi.distanceAheadKm.toFixed(1)} km)`,
+              shortLabel: `${catLabel}: ${poi.name} (${poi.distanceAheadKm.toFixed(1)} km · ${etaText})`,
               text: isPt
-                ? `${catLabel} a ${distText}: ${poi.name}. ${hoursNote}`
-                : `${catLabel} ahead in ${distText}: ${poi.name}. ${hoursNote}`,
+                ? `${catLabel} a ${distText}, ${etaText}: ${poi.name}. ${hoursNote}`
+                : `${catLabel} ahead in ${distText}, ${etaText}: ${poi.name}. ${hoursNote}`,
               timestamp: now,
               meta: { poi },
             });
@@ -526,7 +595,7 @@ export class RoadEngine {
       }
     }
 
-    // 7b. Early Warning Lookahead (speed drops, approaching towns, road cautions ahead along route)
+    // 7b. Early Warning Lookahead (speed drops, approaching towns via V2.0 provisional rule, road cautions — all with estimate minutes)
     let upcomingSpeedChange = null;
     let upcomingSettlement = null;
     let upcomingCaution = null;
@@ -556,17 +625,18 @@ export class RoadEngine {
             upcomingSpeedChange.distanceAheadKm,
             isPt,
           );
+          const etaText = formatEtaSpeech(upcomingSpeedChange.distanceAheadKm, smoothedSpeedKmh, isPt);
           alerts.push({
             id: `al-${now}-early-speed`,
             category: 'early_speed',
             priority: 1,
             dedupKey: `early-speed:${upcomingSpeedChange.maxSpeedKmh}`,
             shortLabel: isPt
-              ? `À frente (${distText}): limite ${upcomingSpeedChange.maxSpeedKmh} km/h`
-              : `Ahead ${distText}: limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
+              ? `À frente (${distText}, ${etaText}): limite ${upcomingSpeedChange.maxSpeedKmh} km/h`
+              : `Ahead (${distText}, ${etaText}): limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
             text: isPt
-              ? `Aviso antecipado: limite mapeado ${upcomingSpeedChange.isDrop ? 'baixa para' : 'é de'} ${upcomingSpeedChange.maxSpeedKmh} quilómetros por hora a ${distText}. Atenção aos sinais de trânsito.`
-              : `Early warning: mapped speed limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}. Watch for road signs.`,
+              ? `Aviso antecipado: limite mapeado ${upcomingSpeedChange.isDrop ? 'baixa para' : 'é de'} ${upcomingSpeedChange.maxSpeedKmh} quilómetros por hora a ${distText}, ${etaText}. Atenção aos sinais de trânsito.`
+              : `Early warning: mapped speed limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}, ${etaText}. Watch for road signs.`,
             timestamp: now,
             meta: { upcomingSpeedChange },
           });
@@ -590,19 +660,21 @@ export class RoadEngine {
             upcomingSettlement.edgeAheadKm,
             isPt,
           );
+          const etaText = formatEtaSpeech(upcomingSettlement.edgeAheadKm, smoothedSpeedKmh, isPt);
+          // Blueprint V2.0 provisional voice rule: "Atenção, aproximação de localidade. Respeite a sinalização."
           alerts.push({
             id: `al-${now}-approach-${s.id}`,
             category: 'early_speed',
             priority: 2,
             dedupKey: `approach-town:${s.id}`,
             shortLabel: isPt
-              ? `Aproximação a ${s.name} (${distText}) — atenção aos sinais`
-              : `Approaching ${s.name} (${distText}) — check signs`,
+              ? `Aproximação de localidade: ${s.name} (${distText}, ${etaText})`
+              : `Approaching locality: ${s.name} (${distText}, ${etaText})`,
             text: isPt
-              ? `Aviso antecipado: aproximação a ${s.name} a ${distText}. Atenção à redução de velocidade e aos sinais.`
-              : `Early warning: approaching ${s.name} in ${distText}. Watch for reduced town speed signs.`,
+              ? `Atenção, aproximação de localidade: ${s.name}, a ${distText}, ${etaText}. Respeite a sinalização.`
+              : `Attention, approaching locality: ${s.name}, in ${distText}, ${etaText}. Follow road signs.`,
             timestamp: now,
-            meta: { settlement: s, edgeAheadKm: upcomingSettlement.edgeAheadKm },
+            meta: { settlement: s, edgeAheadKm: upcomingSettlement.edgeAheadKm, provisionalRule: true },
           });
         }
       }
@@ -622,16 +694,17 @@ export class RoadEngine {
             upcomingCaution.distanceAheadKm,
             isPt,
           );
+          const etaText = formatEtaSpeech(upcomingCaution.distanceAheadKm, smoothedSpeedKmh, isPt);
           const labelPt = CAUTION_LABELS_PT[z.type] || z.label;
           alerts.push({
             id: `al-${now}-caution-${z.id}`,
             category: 'caution',
             priority: 2,
             dedupKey: `caution:${z.id}`,
-            shortLabel: isPt ? `${labelPt} a ${distText}` : `${z.label} in ${distText}`,
+            shortLabel: isPt ? `${labelPt} (${distText}, ${etaText})` : `${z.label} (${distText}, ${etaText})`,
             text: isPt
-              ? `Atenção a ${distText}: ${labelPt}. Verifique os sinais e o trânsito.`
-              : `Caution ahead in ${distText}: ${z.label}. Watch for signs and traffic.`,
+              ? `Atenção a ${distText}, ${etaText}: ${labelPt}. Verifique os sinais e o trânsito.`
+              : `Caution ahead in ${distText}, ${etaText}: ${z.label}. Watch for signs and traffic.`,
             timestamp: now,
             meta: { zone: z, distanceAheadKm: upcomingCaution.distanceAheadKm },
           });
@@ -639,7 +712,7 @@ export class RoadEngine {
       }
     }
 
-    // 7c. Well-known Beaches & Resorts Entrances / Turnoffs Ahead
+    // 7c. Well-known Beaches & Resorts Entrances / Turnoffs Ahead (with estimate minutes)
     const upcomingBeachEntrances = this.pack?.beachEntrances?.length
       ? findUpcomingBeachEntrances(position, routeMatch, this.pack.beachEntrances, this.destination, {
           maxAheadKm: 120,
@@ -657,12 +730,13 @@ export class RoadEngine {
       const lastBeachAnn = this.announcedBeachAt.get(nextBeachEntrance.id);
       if (lastBeachAnn == null || now - lastBeachAnn >= 30 * 60 * 1000) {
         this.announcedBeachAt.set(nextBeachEntrance.id, now);
+        const etaText = formatEtaSpeech(nextBeachEntrance.distanceAheadKm, smoothedSpeedKmh, isPt);
         const distPhrase =
           nextBeachEntrance.distanceAheadMeters < 100
             ? (isPt ? 'agora' : 'now')
             : isPt
-              ? `a ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, true)}`
-              : `in ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, false)}`;
+              ? `a ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, true)}, ${etaText}`
+              : `in ${formatDistSpeech(nextBeachEntrance.distanceAheadMeters, nextBeachEntrance.distanceAheadKm, false)}, ${etaText}`;
         const hint = nextBeachEntrance.junctionHint ? ` ${nextBeachEntrance.junctionHint}.` : '';
         alerts.push({
           id: `al-${now}-beach-${nextBeachEntrance.id}`,
@@ -670,8 +744,8 @@ export class RoadEngine {
           priority: 2,
           dedupKey: `beach:${nextBeachEntrance.id}`,
           shortLabel: isPt
-            ? `Entrada praia/estância (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`
-            : `Beach/Resort turnoff (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`,
+            ? `Entrada praia/estância (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km · ${etaText}): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`
+            : `Beach/Resort turnoff (${nextBeachEntrance.distanceAheadKm.toFixed(1)} km · ${etaText}): ${nextBeachEntrance.shortName || nextBeachEntrance.name}`,
           text: isPt
             ? `Entrada para praia e estâncias ${distPhrase}: ${nextBeachEntrance.name}.`
             : `Beach and resort entrance ${distPhrase}: ${nextBeachEntrance.name}.${hint}`,
@@ -680,6 +754,51 @@ export class RoadEngine {
         });
       }
     }
+
+    // 7d. Mozambique V2.0 Speed-Limit Blueprint Context (Art. 33 conditional reference — never auto-activates unvalidated numeric GPS alerts)
+    const vClass = this.settings.vehicleClass === 'B' ? 'B' : 'A';
+    const novice = Boolean(this.settings.noviceDriver);
+    const legalInsideKmh = 60;
+    const rawOutsideKmh = vClass === 'B' ? 100 : 120;
+    const legalOutsideKmh = novice ? Math.min(rawOutsideKmh, 90) : rawOutsideKmh;
+
+    let nearestBlueprintZone = null;
+    if (this.blueprint?.zones?.length) {
+      let bestM = Infinity;
+      for (const z of this.blueprint.zones) {
+        if (!z.geometry || z.geometry.lat == null || z.geometry.lon == null) continue;
+        const dM = haversineMeters(lat, lon, z.geometry.lat, z.geometry.lon);
+        if (dM < bestM) {
+          bestM = dM;
+          nearestBlueprintZone = {
+            ...z,
+            distanceKm: Number((dM / 1000).toFixed(1)),
+          };
+        }
+      }
+    }
+
+    let historicalNote = null;
+    if (this.blueprint?.historicalEvidence?.length && routeMatch.onRoute) {
+      for (const h of this.blueprint.historicalEvidence) {
+        const startKm = h.geometry?.approxRouteKmStart;
+        const endKm = h.geometry?.approxRouteKmEnd;
+        if (startKm != null && endKm != null && routeMatch.routeKm >= startKm - 1 && routeMatch.routeKm <= endKm + 1) {
+          historicalNote = h;
+          break;
+        }
+      }
+    }
+
+    const blueprintContext = {
+      vehicleClass: vClass,
+      noviceDriver: novice,
+      legalInsideKmh,
+      legalOutsideKmh,
+      nearestZone: nearestBlueprintZone,
+      historicalNote,
+      source: this.blueprint?.legalFramework?.source || 'INATRO — Código da Estrada, art. 33 (V2.0)',
+    };
 
     // 8. Remaining distance & ETA (explicitly labeled as estimates)
     const destinationEstimate = computeDestinationEstimate(
@@ -702,6 +821,7 @@ export class RoadEngine {
       limitStatus,
       matchedRoadName,
       speeding,
+      blueprintContext,
       upcomingSpeedChange,
       upcomingSettlement,
       upcomingCaution,

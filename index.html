@@ -71,6 +71,7 @@
             <span id="speedLimitTag" class="limit-tag">UNKNOWN</span>
           </div>
           <p id="limitCaption" class="limit-caption">Signs take precedence</p>
+          <p id="blueprintRefLine" class="blueprint-ref" hidden></p>
         </div>
       </div>
 
@@ -241,6 +242,38 @@
         <h3>Stored Corridor Packs (IndexedDB)</h3>
         <div id="packsList" class="packs-list"></div>
       </div>
+
+      <div class="panel-box">
+        <h3>Speed-Limit Blueprint (Moçambique V2.0 · Art. 33)</h3>
+        <p id="blueprintSummaryText" class="helper-text">
+          Loading Mozambique V2.0 blueprint (41 zones · INATRO Código da Estrada, art. 33)…
+        </p>
+        <label class="field">
+          <span>Filter region (Região)</span>
+          <select id="blueprintRegionSelect">
+            <option value="corredor_prioritario" selected>01 · EN1 e EN5 — Corredor Prioritário (9 zonas)</option>
+            <option value="sul">02 · Sul (11 zonas)</option>
+            <option value="centro">03 · Centro (13 zonas)</option>
+            <option value="norte">04 · Norte (8 zonas)</option>
+            <option value="all">Todas as regiões (41 zonas)</option>
+          </select>
+        </label>
+        <div class="blueprint-table-wrap">
+          <table class="blueprint-table" aria-label="Mozambique V2.0 speed limit zones">
+            <thead>
+              <tr>
+                <th>Via</th>
+                <th>Zona</th>
+                <th>Dentro (A/B)</th>
+                <th>Fora (A/B)</th>
+                <th>Placa</th>
+              </tr>
+            </thead>
+            <tbody id="blueprintZonesBody"></tbody>
+          </table>
+        </div>
+        <p id="blueprintHistNote" class="blueprint-hist-note"></p>
+      </div>
     </div>
   </dialog>
 
@@ -280,6 +313,26 @@
         </div>
         <div class="row-actions">
           <button type="button" id="testSpeechBtn" class="btn-secondary btn-sm">Test Offline Speech</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Vehicle &amp; Driver Profile (Código da Estrada, Art. 33)</h3>
+        <p class="helper-text">
+          Conditional legal reference from Mozambique V2.0 blueprint (INATRO). Never activates numeric GPS alerts without field sign validation; road signs always take precedence.
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Vehicle class (Categoria de veículo)</span>
+            <select id="vehicleClassSelect">
+              <option value="A" selected>Class A — Ligeiro passageiros / misto (60 dentro / 120 fora)</option>
+              <option value="B">Class B — Ligeiro de mercadorias (60 dentro / 100 fora)</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togNoviceDriver">
+            <span>Condutor não profissional habilitado há menos de 1 ano (máximo legal 90 km/h)</span>
+          </label>
         </div>
       </div>
 
@@ -373,7 +426,7 @@
           <strong>TomTom</strong> officially covers Mozambique (<code>MZ</code>) for live Traffic Incidents, Traffic Flow &amp; Snap-to-Roads Speed Limits with <strong>2,500 free daily requests</strong> (no paid subscription; register free at <code>developer.tomtom.com</code>).
           <strong>HERE Traffic v7</strong> offers 5,000 free requests/month. Your key stays strictly on this device in IndexedDB.
         </p>
-        <div class="form-grid">
+        <form class="form-grid" autocomplete="off" onsubmit="return false">
           <label class="field">
             <span>Live Traffic Provider</span>
             <select id="trafficProviderSelect">
@@ -395,7 +448,7 @@
             <span>Mark cached traffic stale after (minutes)</span>
             <input type="number" id="trafficStaleInput" min="1" max="120" value="15">
           </label>
-        </div>
+        </form>
         <div class="progress-wrap" id="enrichProgressWrap" hidden>
           <progress id="enrichProgressBar" max="100" value="0"></progress>
           <p id="enrichProgressText" class="helper-text"></p>

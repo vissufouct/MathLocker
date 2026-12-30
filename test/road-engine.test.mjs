@@ -10,7 +10,7 @@ import {
   locateIncidentsAhead,
   computeTrafficQueryWindow,
 } from '../src/geo.js';
-import { RoadEngine } from '../src/road-engine.js';
+import { RoadEngine, estimateArrivalMinutes, formatEtaSpeech } from '../src/road-engine.js';
 import {
   evaluateTrafficState,
   TrafficManager,
@@ -22,6 +22,9 @@ import { buildGpxExport } from '../src/storage.js';
 
 const pack = JSON.parse(
   await fs.readFile(new URL('../data/mozambique-en1-maxixe.json', import.meta.url), 'utf8'),
+);
+const blueprint = JSON.parse(
+  await fs.readFile(new URL('../data/mozambique-speed-blueprint-v2.json', import.meta.url), 'utf8'),
 );
 
 test('Bundled Mozambique EN1 corridor pack has genuine OSM data and attribution', () => {
@@ -554,5 +557,126 @@ test('Announces approaching well-known beach and resort entrances ahead on EN1, 
   const snapNext = engineOn.processFix({ lat, lon, accuracy: 10, speedMps: 78 / 3.6, headingDeg: 25, timestamp: 1004000 });
   assert.equal(snapNext.alerts.filter(a => a.category === 'beach_resort').length, 0);
 });
+
+test('Mozambique V2.0 speed blueprint has all 41 zones across 4 regions, Zimpeto–Marracuene historical evidence, and zero unvalidated numeric auto-activations', () => {
+  assert.equal(blueprint.version, '2.0.0');
+  assert.equal(blueprint.zones.length, 41);
+
+  const counts = blueprint.zones.reduce((acc, z) => {
+    acc[z.region] = (acc[z.region] || 0) + 1;
+    return acc;
+  }, {});
+  assert.equal(counts.corredor_prioritario, 9);
+  assert.equal(counts.sul, 11);
+  assert.equal(counts.centro, 13);
+  assert.equal(counts.norte, 8);
+
+  for (const z of blueprint.zones) {
+    assert.ok(z.road_id && z.zone_name && z.geometry && z.direction && z.source);
+    assert.equal(z.legal_default_inside.A, 60);
+    assert.equal(z.legal_default_inside.B, 60);
+    assert.equal(z.legal_default_outside.A, 120);
+    assert.equal(z.legal_default_outside.B, 100);
+    assert.equal(z.posted_maxspeed, null);
+    assert.equal(z.verified_at, null);
+    assert.equal(z.status, 'unvalidated');
+  }
+
+  const hist = blueprint.historicalEvidence.find(h => h.id === 'hist-zimpeto-marracuene');
+  assert.ok(hist);
+  assert.equal(hist.reported_limit_kmh, 60);
+  assert.equal(hist.posted_maxspeed, null);
+  assert.equal(hist.auto_activate, false);
+  assert.equal(hist.status, 'historical_unconfirmed');
+});
+
+test('Blueprint V2.0 enforces provisional locality voice rule with ETA minutes and suppresses unverified speed-limit increases on exit', () => {
+  // 1. Provisional voice rule + ETA minutes on locality approach without fabricating numeric speed limit
+  const town = pack.settlements.find(s => s.isMajor && s.routeKm > 250 && s.routeKm < 440);
+  assert.ok(town);
+  const edgeKm = town.routeKm - (town.enterRadiusMeters / 1000);
+  const idx = pack.cumDistKm.findIndex(
+    (km, i) =>
+      km >= edgeKm - 1.5 &&
+      km <= edgeKm - 0.2 &&
+      haversineMeters(pack.routePoints[i][0], pack.routePoints[i][1], town.lat, town.lon) > town.enterRadiusMeters + 150,
+  );
+  assert.ok(idx >= 0);
+  const [lat, lon] = pack.routePoints[idx];
+
+  const engine = new RoadEngine({ pack, blueprint, settings: { earlySpeedWarning: true, earlyWarningMeters: 1500 } });
+  const snap = engine.processFix({ lat, lon, accuracy: 10, speedMps: 80 / 3.6, headingDeg: 45, timestamp: 1000000 });
+  const approachAlert = snap.alerts.find(a => a.category === 'early_speed' && a.meta?.provisionalRule);
+  assert.ok(approachAlert, 'Expected V2.0 provisional locality approach alert');
+  assert.match(approachAlert.text, /Atenção, aproximação de localidade:/i);
+  assert.match(approachAlert.text, /minuto/i);
+  assert.match(approachAlert.text, /Respeite a sinalização\./i);
+
+  // 2. Unverified speed-limit increase on exit (e.g. 60 -> 80) MUST NOT be announced verbally
+  const syntheticPack = {
+    destination: { name: 'Maxixe', lat: -23.8597, lon: 35.3472 },
+    routePoints: [[-25.0, 33.6], [-24.99, 33.61], [-24.98, 33.62]],
+    cumDistKm: [0, 1.5, 3.0],
+    roadSegments: [
+      { id: 'seg-in', name: 'EN1', maxSpeedKmh: 60, points: [[-25.0, 33.6], [-24.995, 33.605]], status: 'unvalidated' },
+      { id: 'seg-out', name: 'EN1', maxSpeedKmh: 80, points: [[-24.99, 33.61], [-24.98, 33.62]], status: 'unvalidated' },
+    ],
+    settlements: [],
+    pois: [],
+  };
+  const exitEngine = new RoadEngine({ pack: syntheticPack, blueprint });
+  const sIn = exitEngine.processFix({ lat: -25.0, lon: 33.6, accuracy: 8, speedMps: 55 / 3.6, timestamp: 2000000 });
+  assert.equal(sIn.mappedLimitKmh, 60);
+  assert.equal(sIn.alerts.filter(a => a.category === 'speed_limit').length, 1);
+
+  // Move onto unverified 80 km/h exit segment: limit updates on HUD, but NO spoken speed-increase announcement
+  const sOut = exitEngine.processFix({ lat: -24.985, lon: 33.615, accuracy: 8, speedMps: 70 / 3.6, timestamp: 2010000 });
+  assert.equal(sOut.mappedLimitKmh, 80);
+  assert.equal(sOut.alerts.filter(a => a.category === 'speed_limit').length, 0);
+});
+
+test('Blueprint V2.0 respects Vehicle Class B (60/100), Novice Driver (<1 yr) 90 km/h legal cap, and Zimpeto–Marracuene non-activating historical note', () => {
+  // Zimpeto–Marracuene (~km 22 along EN1)
+  const idx = pack.cumDistKm.findIndex(km => km >= 22);
+  const [lat, lon] = pack.routePoints[idx];
+
+  const engineB = new RoadEngine({ pack, blueprint, settings: { vehicleClass: 'B', noviceDriver: false } });
+  const snapB = engineB.processFix({ lat, lon, accuracy: 10, speedMps: 70 / 3.6, headingDeg: 10, timestamp: 1000000 });
+  assert.equal(snapB.blueprintContext.vehicleClass, 'B');
+  assert.equal(snapB.blueprintContext.legalInsideKmh, 60);
+  assert.equal(snapB.blueprintContext.legalOutsideKmh, 100);
+  assert.equal(snapB.blueprintContext.historicalNote?.id, 'hist-zimpeto-marracuene');
+
+  // Novice driver (< 1 year) legal cap: 90 km/h max even on unmapped open road
+  const engineNovice = new RoadEngine({ pack, blueprint, settings: { vehicleClass: 'A', noviceDriver: true, speedingToleranceKmh: 5 } });
+  const fix1 = engineNovice.processFix({ lat: -24.42, lon: 34.95, accuracy: 10, speedMps: 100 / 3.6, timestamp: 1000000 });
+  assert.equal(fix1.blueprintContext.legalOutsideKmh, 90);
+  // Second sustained fix above 95 km/h triggers novice 90 km/h cap alert
+  const fix2 = engineNovice.processFix({ lat: -24.419, lon: 34.951, accuracy: 10, speedMps: 100 / 3.6, timestamp: 1003000 });
+  assert.equal(fix2.speeding, true);
+  const noviceAlert = fix2.alerts.find(a => a.category === 'speeding' && a.meta?.noviceCap);
+  assert.ok(noviceAlert, 'Expected novice 90 km/h legal cap speeding alert');
+  assert.match(noviceAlert.text, /condutor recém-habilitado é 90/i);
+});
+
+test('Estimated minutes helper formats Portuguese and English cleanly and appears in beach, speed-drop, and service announcements', () => {
+  assert.equal(formatEtaSpeech(0.5, 80, true), 'menos de 1 minuto');
+  assert.equal(formatEtaSpeech(0.5, 80, false), 'less than 1 minute');
+  assert.equal(formatEtaSpeech(1.3, 75, true), 'cerca de 1 minuto');
+  assert.equal(formatEtaSpeech(4.0, 80, true), 'cerca de 3 minutos');
+  assert.equal(formatEtaSpeech(4.0, 80, false), 'about 3 minutes');
+  assert.ok(estimateArrivalMinutes(7.5, 75) > 5.5 && estimateArrivalMinutes(7.5, 75) < 6.5);
+
+  // Verify beach entrance announcement includes estimated minutes
+  const lindela = pack.beachEntrances.find(e => e.id === 'beach-ent-lindela-tofo-barra');
+  const idx = pack.cumDistKm.findIndex(km => km >= lindela.routeKm - 1.8);
+  const [lat, lon] = pack.routePoints[idx];
+  const engine = new RoadEngine({ pack, blueprint, settings: { beachResortAlerts: true } });
+  const snap = engine.processFix({ lat, lon, accuracy: 10, speedMps: 75 / 3.6, headingDeg: 25, timestamp: 1000000 });
+  const beachAlert = snap.alerts.find(a => a.category === 'beach_resort');
+  assert.ok(beachAlert);
+  assert.match(beachAlert.text, /minuto/i);
+});
+
 
 

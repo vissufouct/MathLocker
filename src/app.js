@@ -9,6 +9,7 @@ import {
   POI_CATEGORY_LABELS,
   POI_CATEGORY_LABELS_PT,
   isPortugueseLang,
+  formatEtaSpeech,
 } from './road-engine.js';
 import { CompanionStorage, buildGpxExport, isQuotaError } from './storage.js';
 import { SpeechController } from './speech.js';
@@ -17,6 +18,7 @@ import { CorridorDownloader, MOZAMBIQUE_PRESETS } from './downloader.js';
 import { buildSimulationTracks, TrackSimulator } from './simulator.js';
 
 const BUNDLED_PACK_URL = './data/mozambique-en1-maxixe.json';
+const BLUEPRINT_URL = './data/mozambique-speed-blueprint-v2.json';
 const $ = id => document.getElementById(id);
 
 function formatBytes(bytes) {
@@ -64,6 +66,7 @@ class RoadCompanionApp {
     });
 
     this.activePack = null;
+    this.blueprint = null;
     this.watchId = null;
     this.currentTrip = null;
     this.lastSnapshot = null;
@@ -114,8 +117,8 @@ class RoadCompanionApp {
     this.applySettingsToSystems();
     this.syncSettingsForm();
 
-    // Load or seed bundled EN1 corridor pack
-    await this.ensureBaselinePack();
+    // Load or seed bundled EN1 corridor pack & Mozambique V2.0 speed blueprint
+    await Promise.all([this.ensureBaselinePack(), this.loadBlueprint()]);
     await this.traffic.init();
     if (this.traffic.isConfigured() && navigator.onLine) {
       this.traffic.refresh(true, { pack: this.activePack, destination: this.engine.destination });
@@ -206,6 +209,7 @@ class RoadCompanionApp {
         if (dialog.id === 'dataDialog') {
           await this.verifyOfflineReadiness();
           await this.renderPacksList();
+          this.renderBlueprintViewer();
         } else if (dialog.id === 'voiceDialog') {
           this.renderVoiceDiagnostics(this.speech.getDiagnostics());
         } else if (dialog.id === 'simDialog') {
@@ -249,6 +253,7 @@ class RoadCompanionApp {
 
     $('downloadCorridorBtn').addEventListener('click', () => this.startCorridorDownload());
     $('cancelDownloadBtn').addEventListener('click', () => this.downloader.cancel());
+    $('blueprintRegionSelect').addEventListener('change', () => this.renderBlueprintViewer());
 
     // Voice & Alerts controls
     $('langSelect').addEventListener('change', e => {
@@ -257,6 +262,13 @@ class RoadCompanionApp {
       this.applySettingsToSystems();
       this.saveSettings();
       this.renderVoiceDiagnostics(this.speech.getDiagnostics());
+    });
+
+    $('vehicleClassSelect').addEventListener('change', e => {
+      this.settings.vehicleClass = e.target.value === 'B' ? 'B' : 'A';
+      this.applySettingsToSystems();
+      this.saveSettings();
+      this.renderBlueprintHudRef();
     });
 
     $('voiceSelect').addEventListener('change', e => {
@@ -286,6 +298,7 @@ class RoadCompanionApp {
     });
 
     const toggleBindings = [
+      ['togNoviceDriver', 'noviceDriver'],
       ['togEarlySpeed', 'earlySpeedWarning'],
       ['togCautionZones', 'cautionZoneAlerts'],
       ['togSpeedLimit', 'speedLimitAlerts'],
@@ -303,6 +316,7 @@ class RoadCompanionApp {
         this.settings[key] = Boolean(e.target.checked);
         this.applySettingsToSystems();
         this.saveSettings();
+        if (key === 'noviceDriver') this.renderBlueprintHudRef();
       });
     }
 
@@ -585,6 +599,8 @@ class RoadCompanionApp {
 
   syncSettingsForm() {
     $('langSelect').value = this.settings.language;
+    $('vehicleClassSelect').value = this.settings.vehicleClass === 'B' ? 'B' : 'A';
+    $('togNoviceDriver').checked = Boolean(this.settings.noviceDriver);
     $('volumeRange').value = String(this.settings.volume);
     $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
     $('rateRange').value = String(this.settings.rate);
@@ -622,6 +638,92 @@ class RoadCompanionApp {
       await this.storage.setKV('settings', this.settings);
     } catch {
       // Non-fatal
+    }
+  }
+
+  async loadBlueprint() {
+    try {
+      const res = await fetch(BLUEPRINT_URL);
+      if (res.ok) {
+        this.blueprint = await res.json();
+        this.engine.setBlueprint(this.blueprint);
+      }
+    } catch {
+      // Non-fatal when offline before cache warm
+    }
+    this.renderBlueprintHudRef();
+    this.renderBlueprintViewer();
+  }
+
+  renderBlueprintHudRef(bpCtx = null) {
+    const el = $('blueprintRefLine');
+    if (!el) return;
+    const vClass = bpCtx?.vehicleClass || (this.settings.vehicleClass === 'B' ? 'B' : 'A');
+    const novice = bpCtx != null ? Boolean(bpCtx.noviceDriver) : Boolean(this.settings.noviceDriver);
+    const inside = bpCtx?.legalInsideKmh ?? 60;
+    const outside = bpCtx?.legalOutsideKmh ?? (novice ? 90 : vClass === 'B' ? 100 : 120);
+    let text = `Ref. Art. 33 (Cl. ${vClass}): ${inside} dentro / ${outside} fora${novice ? ' (máx. 90 <1 ano)' : ''} · Placa não validada`;
+    if (bpCtx?.historicalNote) {
+      text += ` · Nota histórica (${bpCtx.historicalNote.reported_limit_kmh} km/h, 2024): por confirmar — não activado`;
+    }
+    el.textContent = text;
+    el.hidden = false;
+  }
+
+  renderBlueprintViewer() {
+    const tbody = $('blueprintZonesBody');
+    const summaryEl = $('blueprintSummaryText');
+    const histEl = $('blueprintHistNote');
+    if (!tbody || !summaryEl || !histEl) return;
+
+    if (!this.blueprint?.zones?.length) {
+      summaryEl.textContent = 'Mozambique V2.0 speed blueprint not loaded yet.';
+      tbody.innerHTML = '';
+      histEl.hidden = true;
+      return;
+    }
+
+    const region = $('blueprintRegionSelect')?.value || 'corredor_prioritario';
+    const zones = region === 'all'
+      ? this.blueprint.zones
+      : this.blueprint.zones.filter(z => z.region === region);
+
+    const validatedCount = this.blueprint.zones.filter(z => z.status === 'verified' && z.posted_maxspeed != null).length;
+    summaryEl.textContent =
+      `${this.blueprint.title} (${this.blueprint.date}) · ${this.blueprint.zones.length} zonas mapeadas · ` +
+      `${validatedCount} placas validadas · ${this.blueprint.legalFramework?.source || 'INATRO Art. 33'}. ` +
+      `Alertas numéricos só activam após validação de placa; modo provisório de aproximação activo.`;
+
+    tbody.innerHTML = '';
+    for (const z of zones) {
+      const tr = document.createElement('tr');
+      const tdRoad = document.createElement('td');
+      tdRoad.textContent = z.road_id;
+      const tdZone = document.createElement('td');
+      tdZone.textContent = z.zone_name;
+      const tdIn = document.createElement('td');
+      tdIn.textContent = `${z.legal_default_inside?.A ?? 60} / ${z.legal_default_inside?.B ?? 60}`;
+      const tdOut = document.createElement('td');
+      tdOut.textContent = `${z.legal_default_outside?.A ?? 120} / ${z.legal_default_outside?.B ?? 100}`;
+      const tdStatus = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = 'blueprint-status-pill';
+      pill.textContent = z.posted_maxspeed != null && z.status === 'verified'
+        ? `${z.posted_maxspeed} km/h`
+        : 'Não validada';
+      tdStatus.appendChild(pill);
+      tr.append(tdRoad, tdZone, tdIn, tdOut, tdStatus);
+      tbody.appendChild(tr);
+    }
+
+    const hist = this.blueprint.historicalEvidence?.[0];
+    if (hist) {
+      histEl.textContent =
+        `Evidência histórica (${hist.road_id} · ${hist.zone_name}): ${hist.reported_limit_kmh} km/h (${hist.source}). ` +
+        `${hist.note}`;
+      histEl.hidden = false;
+    } else {
+      histEl.hidden = true;
     }
   }
 
@@ -1053,44 +1155,50 @@ class RoadCompanionApp {
             ? 'No offline speed data — follow road signs'
             : 'Limit not mapped here — follow road signs';
     }
+    this.renderBlueprintHudRef(snap.blueprintContext);
 
-    // Early Warning Lookahead Strip (calm advance notice before speed drops, towns, cautions, or beach turnoffs)
+    // Early Warning Lookahead Strip (calm advance notice with estimated minutes before speed drops, towns, cautions, or beach turnoffs)
     const earlyStrip = $('earlyWarningStrip');
     const nextBeach = snap.nextBeachEntrance;
+    const isPt = isPortugueseLang(this.settings.language);
     if (upcomingSpeedChange) {
       const distStr =
         upcomingSpeedChange.distanceAheadMeters < 1000
           ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} m`
           : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} km`;
+      const etaStr = formatEtaSpeech(upcomingSpeedChange.distanceAheadKm, position.speedKmh, isPt);
       $('earlyWarningBadge').textContent = upcomingSpeedChange.isDrop
         ? `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`
         : `AHEAD ${upcomingSpeedChange.maxSpeedKmh}`;
       $('earlyWarningText').textContent =
-        `Mapped limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} — watch road signs.`;
+        `Mapped limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} (${etaStr}) — watch road signs.`;
       earlyStrip.hidden = false;
     } else if (upcomingCaution) {
       const distStr =
         upcomingCaution.distanceAheadMeters < 1000
           ? `${Math.round(upcomingCaution.distanceAheadMeters / 50) * 50} m`
           : `${upcomingCaution.distanceAheadKm.toFixed(1)} km`;
+      const etaStr = formatEtaSpeech(upcomingCaution.distanceAheadKm, position.speedKmh, isPt);
       $('earlyWarningBadge').textContent = 'CAUTION';
-      $('earlyWarningText').textContent = `${upcomingCaution.zone.label} ahead in ${distStr} — check signs and slow as needed.`;
+      $('earlyWarningText').textContent = `${upcomingCaution.zone.label} ahead in ${distStr} (${etaStr}) — check signs and slow as needed.`;
       earlyStrip.hidden = false;
     } else if (upcomingSettlement) {
       const distStr =
         upcomingSettlement.edgeAheadMeters < 1000
           ? `${Math.round(upcomingSettlement.edgeAheadMeters / 50) * 50} m`
           : `${upcomingSettlement.edgeAheadKm.toFixed(1)} km`;
-      $('earlyWarningBadge').textContent = 'TOWN AHEAD';
-      $('earlyWarningText').textContent = `Approaching ${upcomingSettlement.settlement.name} in ${distStr} — watch for reduced town speed signs.`;
+      const etaStr = formatEtaSpeech(upcomingSettlement.edgeAheadKm, position.speedKmh, isPt);
+      $('earlyWarningBadge').textContent = 'LOCALIDADE';
+      $('earlyWarningText').textContent = `Atenção, aproximação de localidade: ${upcomingSettlement.settlement.name} (${distStr}, ${etaStr}). Respeite a sinalização.`;
       earlyStrip.hidden = false;
     } else if (this.settings.beachResortAlerts && nextBeach && nextBeach.distanceAheadKm <= 2.5) {
       const distStr =
         nextBeach.distanceAheadKm < 1
           ? `${Math.round(nextBeach.distanceAheadMeters / 50) * 50} m`
           : `${nextBeach.distanceAheadKm.toFixed(1)} km`;
+      const etaStr = formatEtaSpeech(nextBeach.distanceAheadKm, position.speedKmh, isPt);
       $('earlyWarningBadge').textContent = 'BEACH TURNOFF';
-      $('earlyWarningText').textContent = `${nextBeach.name} in ${distStr}${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''}.`;
+      $('earlyWarningText').textContent = `${nextBeach.name} in ${distStr} (${etaStr})${nextBeach.junctionHint ? ` · ${nextBeach.junctionHint}` : ''}.`;
       earlyStrip.hidden = false;
     } else {
       earlyStrip.hidden = true;
@@ -1114,7 +1222,8 @@ class RoadCompanionApp {
 
     const beachEl = $('beachEntranceLine');
     if (nextBeach && this.settings.beachResortAlerts) {
-      beachEl.textContent = `Next beach/resort entrance: ${nextBeach.shortName || nextBeach.name} (${nextBeach.distanceAheadKm} km ahead · ${nextBeach.junctionHint})`;
+      const beachEta = formatEtaSpeech(nextBeach.distanceAheadKm, position.speedKmh, isPt);
+      beachEl.textContent = `Next beach/resort entrance: ${nextBeach.shortName || nextBeach.name} (${nextBeach.distanceAheadKm} km · ${beachEta} · ${nextBeach.junctionHint})`;
       beachEl.hidden = false;
     } else {
       beachEl.hidden = true;
@@ -1127,6 +1236,7 @@ class RoadCompanionApp {
 
     if (nextSvc) {
       const catLabel = POI_CATEGORY_LABELS[nextSvc.category] || 'Service';
+      const svcEta = formatEtaSpeech(nextSvc.distanceAheadKm, position.speedKmh, isPt);
       $('serviceCatBadge').textContent = `${catLabel} · ${nextSvc.distanceAheadKm} km`;
       $('serviceCatBadge').dataset.tone = nextSvc.category === 'fuel' || nextSvc.category === 'hospital' ? 'ok' : 'neutral';
       $('serviceName').textContent = nextSvc.name;
@@ -1135,7 +1245,7 @@ class RoadCompanionApp {
       const hoursText = nextSvc.openingHoursVerified
         ? `Hours: ${nextSvc.openingHours}`
         : 'Opening hours unverified';
-      $('serviceDetail').innerHTML = `${nextSvc.distanceAheadKm} km ${basisNote} <span class="hours-pill" data-verified="${nextSvc.openingHoursVerified}">${hoursText}</span>`;
+      $('serviceDetail').innerHTML = `${nextSvc.distanceAheadKm} km (${svcEta}) ${basisNote} <span class="hours-pill" data-verified="${nextSvc.openingHoursVerified}">${hoursText}</span>`;
 
       for (const extra of snap.nextServices.slice(1, 3)) {
         const li = document.createElement('li');
@@ -1204,11 +1314,17 @@ class RoadCompanionApp {
     if (!this.settings.trafficAlerts || !items.length) return;
     const isPt = isPortugueseLang(this.settings.language);
     const top = items[0];
+    const currentSpeedKmh = this.lastSnapshot?.position?.speedKmh ?? null;
     const prefix = isPt
       ? (state.isLive ? 'Trânsito à frente' : 'Registo de trânsito em cache')
       : (state.isLive ? 'Live traffic ahead' : 'Cached traffic report');
+    const etaPart = top.distanceAheadKm != null && top.distanceAheadKm > 0
+      ? `, ${formatEtaSpeech(top.distanceAheadKm, currentSpeedKmh, isPt)}`
+      : '';
     const distPart = top.distanceAheadKm != null
-      ? (isPt ? ` a ${top.distanceAheadKm} quilómetros` : ` in ${top.distanceAheadKm} kilometres`)
+      ? (isPt
+          ? ` a ${String(top.distanceAheadKm).replace('.', ',')} quilómetros${etaPart}`
+          : ` in ${top.distanceAheadKm} kilometres${etaPart}`)
       : '';
     const delayPart = top.delayMinutes
       ? (isPt ? `, atraso de cerca de ${top.delayMinutes} minutos` : `, delay about ${top.delayMinutes} minutes`)
@@ -1281,11 +1397,12 @@ class RoadCompanionApp {
       return;
     }
     const s = this.lastSnapshot;
+    const speedKmh = s.position.speedKmh;
     const parts = [];
-    if (s.position.speedKmh != null) {
+    if (speedKmh != null) {
       parts.push(isPt
-        ? `Velocidade ${s.position.speedKmh} quilómetros por hora.`
-        : `Speed ${s.position.speedKmh} kilometres per hour.`);
+        ? `Velocidade ${speedKmh} quilómetros por hora.`
+        : `Speed ${speedKmh} kilometres per hour.`);
     }
     if (s.mappedLimitKmh != null) {
       parts.push(isPt ? `Limite mapeado ${s.mappedLimitKmh}.` : `Mapped limit ${s.mappedLimitKmh}.`);
@@ -1295,27 +1412,38 @@ class RoadCompanionApp {
     if (s.currentSettlement) {
       parts.push(isPt ? `Dentro de ${s.currentSettlement.name}.` : `Inside ${s.currentSettlement.name}.`);
     } else if (s.nearestSettlement) {
+      const townEta = formatEtaSpeech(s.nearestSettlement.distanceKm, speedKmh, isPt);
       parts.push(isPt
-        ? `Localidade mais próxima: ${s.nearestSettlement.name}, a ${s.nearestSettlement.distanceKm} quilómetros.`
-        : `Nearest town ${s.nearestSettlement.name}, ${s.nearestSettlement.distanceKm} kilometres.`);
+        ? `Localidade mais próxima: ${s.nearestSettlement.name}, a ${String(s.nearestSettlement.distanceKm).replace('.', ',')} quilómetros, ${townEta}.`
+        : `Nearest town ${s.nearestSettlement.name}, ${s.nearestSettlement.distanceKm} kilometres, ${townEta}.`);
     }
     if (s.nextBeachEntrance && this.settings.beachResortAlerts) {
+      const beachEta = formatEtaSpeech(s.nextBeachEntrance.distanceAheadKm, speedKmh, isPt);
       parts.push(isPt
-        ? `Próxima entrada de praia: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, a ${s.nextBeachEntrance.distanceAheadKm} quilómetros.`
-        : `Next beach entrance: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, ${s.nextBeachEntrance.distanceAheadKm} kilometres ahead.`);
+        ? `Próxima entrada de praia: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, a ${String(s.nextBeachEntrance.distanceAheadKm).replace('.', ',')} quilómetros, ${beachEta}.`
+        : `Next beach entrance: ${s.nextBeachEntrance.shortName || s.nextBeachEntrance.name}, ${s.nextBeachEntrance.distanceAheadKm} kilometres ahead, ${beachEta}.`);
     }
     if (s.nextService) {
       const cat = isPt
         ? (POI_CATEGORY_LABELS_PT[s.nextService.category] || 'Serviço')
         : (POI_CATEGORY_LABELS[s.nextService.category] || 'Service');
+      const svcEta = formatEtaSpeech(s.nextService.distanceAheadKm, speedKmh, isPt);
       parts.push(isPt
-        ? `Próximo serviço, ${cat}: ${s.nextService.name}, a ${s.nextService.distanceAheadKm} quilómetros.`
-        : `Next ${cat.toLowerCase()}: ${s.nextService.name}, ${s.nextService.distanceAheadKm} kilometres ahead.`);
+        ? `Próximo serviço, ${cat}: ${s.nextService.name}, a ${String(s.nextService.distanceAheadKm).replace('.', ',')} quilómetros, ${svcEta}.`
+        : `Next ${cat.toLowerCase()}: ${s.nextService.name}, ${s.nextService.distanceAheadKm} kilometres ahead, ${svcEta}.`);
     }
     if (s.destinationEstimate?.available) {
+      const destEtaMin = s.destinationEstimate.etaMinutes;
+      const destEtaPhrase = isPt
+        ? (destEtaMin < 60
+            ? `cerca de ${destEtaMin} minutos`
+            : `cerca de ${Math.floor(destEtaMin / 60)} horas e ${destEtaMin % 60} minutos`)
+        : (destEtaMin < 60
+            ? `about ${destEtaMin} minutes`
+            : `about ${Math.floor(destEtaMin / 60)} hours and ${destEtaMin % 60} minutes`);
       parts.push(isPt
-        ? `Estimativa de ${s.destinationEstimate.remainingKm} quilómetros até ${s.destinationEstimate.destinationName}.`
-        : `Estimated ${s.destinationEstimate.remainingKm} kilometres to ${s.destinationEstimate.destinationName}.`);
+        ? `Estimativa de ${String(s.destinationEstimate.remainingKm).replace('.', ',')} quilómetros, ${destEtaPhrase}, até ${s.destinationEstimate.destinationName}.`
+        : `Estimated ${s.destinationEstimate.remainingKm} kilometres, ${destEtaPhrase}, to ${s.destinationEstimate.destinationName}.`);
     }
     this.speech.enqueue({
       text: parts.join(' '),
