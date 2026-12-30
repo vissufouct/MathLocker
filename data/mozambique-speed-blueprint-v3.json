@@ -1,0 +1,4318 @@
+{
+  "id": "mozambique-speed-blueprint-v3",
+  "title": "Limites de velocidade por segmento | Moçambique",
+  "version": "3.0.0",
+  "date": "2026-12-30",
+  "provenance": {
+    "geofabrikPbfTimestamp": "2026-12-29T21:22:51Z",
+    "geofabrikSha256": "d16e0e0dd935bee1bd281ede2a6ca2fc8a4a6467d7",
+    "license": "© OpenStreetMap contributors | ODbL 1.0",
+    "method": "pyosmium; selecção de vias rodoviárias com ref N/EN ou atributos de velocidade",
+    "disclaimerPt": "Dados reais do OpenStreetMap; não são placas verificadas. Inventário preliminar, não usar como fiscalização ou navegação. Não activar avisos numéricos apenas com esta base.",
+    "sources": [
+      "Geofabrik: extracto PBF de 29/12/2026 (2026-12-29T21:22:51Z)",
+      "OpenStreetMap contributors, ODbL 1.0 (source:maxspeed=sign / maxspeed:type=sign: 18 registos)",
+      "INATRO: Código da Estrada, arts. 29, 32, 33 e 34",
+      "ANE: Estradas de Moçambique (anúncio 09/06/2026 corrobora corredor N5/N242 Lindela–Inhambane–Tofo)",
+      "Logistics Cluster: comunicado ANE sobre reabertura N1, 05/02/2026"
+    ]
+  },
+  "summary": {
+    "nationalExtract": {
+      "total": 4931,
+      "numeric": 2245,
+      "nonNumeric": 2686
+    },
+    "nationalRefWays": {
+      "total": 3212,
+      "numeric": 598,
+      "nonNumeric": 2614
+    },
+    "priorityCorridorN1N5": {
+      "name": "Xai-Xai → Inhambane",
+      "approxKm": 264,
+      "total": 68,
+      "numeric": 36,
+      "nonNumeric": 32,
+      "n5Ways": 8,
+      "distributionKmh": {
+        "30": 1,
+        "60": 17,
+        "80": 16,
+        "100": 2
+      }
+    },
+    "osmDeclaredSignCount": 18,
+    "officialValidatedCount": 0
+  },
+  "legalFramework": {
+    "source": "INATRO — Código da Estrada de Moçambique, arts. 29, 32, 33 e 34",
+    "defaultVehicleCategory": "ligeiro_passageiros_sem_reboque",
+    "vehicleCategories": [
+      {
+        "id": "ciclomotor_quadriciclo",
+        "labelPt": "Ciclomotor / quadriciclo",
+        "labelEn": "Moped / quadricycle",
+        "insideKmh": 40,
+        "outsideKmh": 45
+      },
+      {
+        "id": "motociclo_simples",
+        "labelPt": "Motociclo simples",
+        "labelEn": "Solo motorcycle",
+        "insideKmh": 50,
+        "outsideKmh": 90
+      },
+      {
+        "id": "motociclo_com_carro",
+        "labelPt": "Motociclo com carro",
+        "labelEn": "Motorcycle with sidecar",
+        "insideKmh": 50,
+        "outsideKmh": 70
+      },
+      {
+        "id": "ligeiro_passageiros_sem_reboque",
+        "labelPt": "Ligeiro passageiros / misto sem reboque",
+        "labelEn": "Light passenger / mixed vehicle (no trailer)",
+        "insideKmh": 60,
+        "outsideKmh": 120
+      },
+      {
+        "id": "ligeiro_passageiros_com_reboque",
+        "labelPt": "Ligeiro passageiros / misto com reboque",
+        "labelEn": "Light passenger / mixed vehicle (with trailer)",
+        "insideKmh": 60,
+        "outsideKmh": 100
+      },
+      {
+        "id": "ligeiro_mercadorias",
+        "labelPt": "Ligeiro de mercadorias",
+        "labelEn": "Light goods vehicle",
+        "insideKmh": 60,
+        "outsideKmh": 100
+      },
+      {
+        "id": "pesado_passageiros",
+        "labelPt": "Pesado de passageiros",
+        "labelEn": "Heavy passenger vehicle",
+        "insideKmh": 60,
+        "outsideKmh": 100
+      },
+      {
+        "id": "pesado_mercadorias_misto",
+        "labelPt": "Pesado de mercadorias / misto",
+        "labelEn": "Heavy goods / mixed vehicle",
+        "insideKmh": 60,
+        "outsideKmh": 100
+      },
+      {
+        "id": "tractor_agricola",
+        "labelPt": "Tractor agrícola",
+        "labelEn": "Agricultural tractor",
+        "insideKmh": 30,
+        "outsideKmh": 40
+      }
+    ],
+    "noviceDriverMaxKmh": 90,
+    "noviceDriverRulePt": "Condutor não profissional habilitado na classe há menos de um ano: máximo 90 km/h, sujeito a limites inferiores.",
+    "nonNumericVoiceRulePt": "Atenção, respeite a sinalização.",
+    "audioIntegrationRules": [
+      "Map matching por geometria, sentido e categoria. Não usar apenas proximidade a pontos.",
+      "Todos os segmentos deste extracto têm voice_alert_numeric_enabled = false até validação oficial ou fotográfica georreferenciada.",
+      "Se o valor é desconhecido ou contraditório, não assumir 60, 100 ou 120 km/h. Emitir apenas aviso não numérico: \"Atenção, respeite a sinalização.\"",
+      "Avaliar limitações por veículo, condições, sentido e restrições temporárias; nunca anunciar autorização para acelerar."
+    ]
+  },
+  "historicalRestrictions": [
+    {
+      "id": "hist-n1-baixa-nguluzane",
+      "road_id": "N1",
+      "zone_name": "N1, Baixa de Nguluzane",
+      "reported_limit_kmh": 30,
+      "effective_from": "2026-02-06",
+      "notice_date": "2026-02-05",
+      "voice_alert_numeric_enabled": false,
+      "auto_activate": false,
+      "status": "historical_unconfirmed",
+      "verified_at": null,
+      "source": "Comunicado ANE de 05/02/2026, reproduzido pelo Logistics Cluster",
+      "note": "Indicava 30 km/h durante reabertura condicionada e avaliação de danos a partir de 06/02/2026. Extremos GPS, sentido e vigência actual não confirmados; mantido fora dos alertas activos."
+    }
+  ],
+  "corridor_n1_n5": [
+    {
+      "seq": 1,
+      "id": "v3-way-1059131801",
+      "road_id": "N1",
+      "osm_way_id": 1059131801,
+      "start": [
+        -25.043607,
+        33.642336
+      ],
+      "end": [
+        -25.044994,
+        33.643306
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Xai-Xai",
+      "points": [
+        [
+          -25.043607,
+          33.642336
+        ],
+        [
+          -25.044325,
+          33.642836
+        ],
+        [
+          -25.044994,
+          33.643306
+        ]
+      ],
+      "routeStartKm": 214.492,
+      "routeEndKm": 214.675,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 2,
+      "id": "v3-way-1059131800",
+      "road_id": "N1",
+      "osm_way_id": 1059131800,
+      "start": [
+        -25.044994,
+        33.643306
+      ],
+      "end": [
+        -25.053156,
+        33.648929
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Xai-Xai",
+      "points": [
+        [
+          -25.044994,
+          33.643306
+        ],
+        [
+          -25.046395,
+          33.644261
+        ],
+        [
+          -25.047722,
+          33.645174
+        ],
+        [
+          -25.047842,
+          33.645257
+        ],
+        [
+          -25.048153,
+          33.645471
+        ],
+        [
+          -25.049118,
+          33.646056
+        ],
+        [
+          -25.049714,
+          33.646543
+        ],
+        [
+          -25.050235,
+          33.646907
+        ],
+        [
+          -25.051567,
+          33.647828
+        ],
+        [
+          -25.052126,
+          33.648215
+        ],
+        [
+          -25.052734,
+          33.648625
+        ],
+        [
+          -25.052937,
+          33.648777
+        ],
+        [
+          -25.053156,
+          33.648929
+        ]
+      ],
+      "routeStartKm": 214.675,
+      "routeEndKm": 215.745,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 3,
+      "id": "v3-way-598999717",
+      "road_id": "N1",
+      "osm_way_id": 598999717,
+      "start": [
+        -25.053156,
+        33.648929
+      ],
+      "end": [
+        -25.053262,
+        33.648997
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Xai-Xai",
+      "points": [
+        [
+          -25.053156,
+          33.648929
+        ],
+        [
+          -25.053262,
+          33.648997
+        ]
+      ],
+      "routeStartKm": 215.745,
+      "routeEndKm": 215.758,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 4,
+      "id": "v3-way-30369577",
+      "road_id": "N1",
+      "osm_way_id": 30369577,
+      "start": [
+        -25.053262,
+        33.648997
+      ],
+      "end": [
+        -25.055929,
+        33.671034
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Xai-Xai",
+      "points": [
+        [
+          -25.053262,
+          33.648997
+        ],
+        [
+          -25.055133,
+          33.650355
+        ],
+        [
+          -25.055766,
+          33.651012
+        ],
+        [
+          -25.056441,
+          33.652196
+        ],
+        [
+          -25.056628,
+          33.652793
+        ],
+        [
+          -25.056794,
+          33.654102
+        ],
+        [
+          -25.056888,
+          33.658916
+        ],
+        [
+          -25.056914,
+          33.662241
+        ],
+        [
+          -25.056887,
+          33.663564
+        ],
+        [
+          -25.056587,
+          33.664607
+        ],
+        [
+          -25.056157,
+          33.66577
+        ],
+        [
+          -25.055506,
+          33.667601
+        ],
+        [
+          -25.055466,
+          33.668614
+        ],
+        [
+          -25.055929,
+          33.671034
+        ]
+      ],
+      "routeStartKm": 215.758,
+      "routeEndKm": 218.148,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 5,
+      "id": "v3-way-22731919",
+      "road_id": "N1",
+      "osm_way_id": 22731919,
+      "start": [
+        -25.055929,
+        33.671034
+      ],
+      "end": [
+        -25.032093,
+        33.724749
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Elija",
+      "points": [
+        [
+          -25.055929,
+          33.671034
+        ],
+        [
+          -25.057123,
+          33.677288
+        ],
+        [
+          -25.057351,
+          33.679423
+        ],
+        [
+          -25.0565,
+          33.68512
+        ],
+        [
+          -25.055488,
+          33.691867
+        ],
+        [
+          -25.054663,
+          33.697499
+        ],
+        [
+          -25.053352,
+          33.70525
+        ],
+        [
+          -25.052424,
+          33.710649
+        ],
+        [
+          -25.051576,
+          33.713249
+        ],
+        [
+          -25.047334,
+          33.715905
+        ],
+        [
+          -25.044331,
+          33.718156
+        ],
+        [
+          -25.040202,
+          33.719964
+        ],
+        [
+          -25.035254,
+          33.72208
+        ],
+        [
+          -25.032093,
+          33.724749
+        ]
+      ],
+      "routeStartKm": 218.148,
+      "routeEndKm": 224.908,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 6,
+      "id": "v3-way-61886457",
+      "road_id": "N1",
+      "osm_way_id": 61886457,
+      "start": [
+        -25.032093,
+        33.724749
+      ],
+      "end": [
+        -25.020466,
+        33.79581
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Elija",
+      "points": [
+        [
+          -25.032093,
+          33.724749
+        ],
+        [
+          -25.030768,
+          33.726675
+        ],
+        [
+          -25.030855,
+          33.729385
+        ],
+        [
+          -25.033885,
+          33.735241
+        ],
+        [
+          -25.034965,
+          33.739952
+        ],
+        [
+          -25.03272,
+          33.746367
+        ],
+        [
+          -25.02858,
+          33.757974
+        ],
+        [
+          -25.027721,
+          33.761961
+        ],
+        [
+          -25.027235,
+          33.767466
+        ],
+        [
+          -25.025709,
+          33.770285
+        ],
+        [
+          -25.022701,
+          33.776003
+        ],
+        [
+          -25.023286,
+          33.789247
+        ],
+        [
+          -25.022822,
+          33.793441
+        ],
+        [
+          -25.020466,
+          33.79581
+        ]
+      ],
+      "routeStartKm": 224.908,
+      "routeEndKm": 232.586,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 7,
+      "id": "v3-way-603036870",
+      "road_id": "N1",
+      "osm_way_id": 603036870,
+      "start": [
+        -25.020466,
+        33.79581
+      ],
+      "end": [
+        -25.018166,
+        33.797373
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chongoene",
+      "points": [
+        [
+          -25.020466,
+          33.79581
+        ],
+        [
+          -25.020332,
+          33.79587
+        ],
+        [
+          -25.019986,
+          33.7961
+        ],
+        [
+          -25.019673,
+          33.79636
+        ],
+        [
+          -25.019604,
+          33.796386
+        ],
+        [
+          -25.019316,
+          33.79657
+        ],
+        [
+          -25.019156,
+          33.796678
+        ],
+        [
+          -25.01822,
+          33.797306
+        ],
+        [
+          -25.018166,
+          33.797373
+        ]
+      ],
+      "routeStartKm": 232.586,
+      "routeEndKm": 232.886,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 8,
+      "id": "v3-way-603036873",
+      "road_id": "N1",
+      "osm_way_id": 603036873,
+      "start": [
+        -25.018166,
+        33.797373
+      ],
+      "end": [
+        -24.911473,
+        34.116053
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Nhamavila",
+      "points": [
+        [
+          -25.018166,
+          33.797373
+        ],
+        [
+          -25.002959,
+          33.807838
+        ],
+        [
+          -25.000047,
+          33.816137
+        ],
+        [
+          -24.991452,
+          33.856604
+        ],
+        [
+          -24.983156,
+          33.890515
+        ],
+        [
+          -24.984291,
+          33.916059
+        ],
+        [
+          -24.991679,
+          33.928654
+        ],
+        [
+          -24.992771,
+          33.947821
+        ],
+        [
+          -24.983376,
+          33.971709
+        ],
+        [
+          -24.967766,
+          33.982495
+        ],
+        [
+          -24.948016,
+          33.995502
+        ],
+        [
+          -24.931949,
+          34.02444
+        ],
+        [
+          -24.924282,
+          34.079548
+        ],
+        [
+          -24.911473,
+          34.116053
+        ]
+      ],
+      "routeStartKm": 232.886,
+      "routeEndKm": 270.158,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 9,
+      "id": "v3-way-1084075022",
+      "road_id": "N1",
+      "osm_way_id": 1084075022,
+      "start": [
+        -24.911473,
+        34.116053
+      ],
+      "end": [
+        -24.909175,
+        34.132848
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Matimbine",
+      "points": [
+        [
+          -24.911473,
+          34.116053
+        ],
+        [
+          -24.911108,
+          34.116984
+        ],
+        [
+          -24.911045,
+          34.117132
+        ],
+        [
+          -24.910743,
+          34.117975
+        ],
+        [
+          -24.910613,
+          34.118369
+        ],
+        [
+          -24.910433,
+          34.119004
+        ],
+        [
+          -24.910262,
+          34.119692
+        ],
+        [
+          -24.910138,
+          34.120262
+        ],
+        [
+          -24.910093,
+          34.120508
+        ],
+        [
+          -24.910047,
+          34.120775
+        ],
+        [
+          -24.909947,
+          34.121407
+        ],
+        [
+          -24.909858,
+          34.122327
+        ],
+        [
+          -24.909669,
+          34.125106
+        ],
+        [
+          -24.909175,
+          34.132848
+        ]
+      ],
+      "routeStartKm": 270.158,
+      "routeEndKm": 271.881,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 10,
+      "id": "v3-way-1084075020",
+      "road_id": "N1",
+      "osm_way_id": 1084075020,
+      "start": [
+        -24.909175,
+        34.132848
+      ],
+      "end": [
+        -24.908522,
+        34.14336
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 30,
+      "nearby_zone": "Matimbine",
+      "points": [
+        [
+          -24.909175,
+          34.132848
+        ],
+        [
+          -24.909076,
+          34.134411
+        ],
+        [
+          -24.908782,
+          34.138859
+        ],
+        [
+          -24.908522,
+          34.14336
+        ]
+      ],
+      "routeStartKm": 271.881,
+      "routeEndKm": 272.944,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 11,
+      "id": "v3-way-1084075021",
+      "road_id": "N1",
+      "osm_way_id": 1084075021,
+      "start": [
+        -24.908522,
+        34.14336
+      ],
+      "end": [
+        -24.906564,
+        34.164849
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Matimbine",
+      "points": [
+        [
+          -24.908522,
+          34.14336
+        ],
+        [
+          -24.908439,
+          34.144708
+        ],
+        [
+          -24.908223,
+          34.147041
+        ],
+        [
+          -24.908095,
+          34.148474
+        ],
+        [
+          -24.906787,
+          34.162557
+        ],
+        [
+          -24.906564,
+          34.164849
+        ]
+      ],
+      "routeStartKm": 272.944,
+      "routeEndKm": 275.122,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 12,
+      "id": "v3-way-1081943177",
+      "road_id": "N1",
+      "osm_way_id": 1081943177,
+      "start": [
+        -24.906564,
+        34.164849
+      ],
+      "end": [
+        -24.908215,
+        34.202052
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Chidenguele",
+      "points": [
+        [
+          -24.906564,
+          34.164849
+        ],
+        [
+          -24.90611,
+          34.169731
+        ],
+        [
+          -24.906133,
+          34.170848
+        ],
+        [
+          -24.906463,
+          34.172155
+        ],
+        [
+          -24.907219,
+          34.173452
+        ],
+        [
+          -24.911483,
+          34.177822
+        ],
+        [
+          -24.913912,
+          34.18028
+        ],
+        [
+          -24.914415,
+          34.180809
+        ],
+        [
+          -24.914814,
+          34.181315
+        ],
+        [
+          -24.915296,
+          34.182219
+        ],
+        [
+          -24.916759,
+          34.186454
+        ],
+        [
+          -24.916944,
+          34.190199
+        ],
+        [
+          -24.915928,
+          34.194927
+        ],
+        [
+          -24.908215,
+          34.202052
+        ]
+      ],
+      "routeStartKm": 275.122,
+      "routeEndKm": 279.705,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 13,
+      "id": "v3-way-1084075019",
+      "road_id": "N1",
+      "osm_way_id": 1084075019,
+      "start": [
+        -24.908215,
+        34.202052
+      ],
+      "end": [
+        -24.854951,
+        34.24876
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 100,
+      "nearby_zone": "Chidenguele",
+      "points": [
+        [
+          -24.908215,
+          34.202052
+        ],
+        [
+          -24.892067,
+          34.216227
+        ],
+        [
+          -24.879341,
+          34.22738
+        ],
+        [
+          -24.854951,
+          34.24876
+        ]
+      ],
+      "routeStartKm": 279.705,
+      "routeEndKm": 287.273,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 14,
+      "id": "v3-way-1081943176",
+      "road_id": "N1",
+      "osm_way_id": 1081943176,
+      "start": [
+        -24.854951,
+        34.24876
+      ],
+      "end": [
+        -24.853077,
+        34.250402
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": null,
+      "points": [
+        [
+          -24.854951,
+          34.24876
+        ],
+        [
+          -24.853077,
+          34.250402
+        ]
+      ],
+      "routeStartKm": 287.273,
+      "routeEndKm": 287.539,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 15,
+      "id": "v3-way-1081943175",
+      "road_id": "N1",
+      "osm_way_id": 1081943175,
+      "start": [
+        -24.853077,
+        34.250402
+      ],
+      "end": [
+        -24.835384,
+        34.266076
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": null,
+      "points": [
+        [
+          -24.853077,
+          34.250402
+        ],
+        [
+          -24.850357,
+          34.252787
+        ],
+        [
+          -24.850275,
+          34.252863
+        ],
+        [
+          -24.849536,
+          34.253527
+        ],
+        [
+          -24.841288,
+          34.260822
+        ],
+        [
+          -24.83799,
+          34.263772
+        ],
+        [
+          -24.836011,
+          34.265521
+        ],
+        [
+          -24.835384,
+          34.266076
+        ]
+      ],
+      "routeStartKm": 287.539,
+      "routeEndKm": 290.065,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 16,
+      "id": "v3-way-1081943174",
+      "road_id": "N1",
+      "osm_way_id": 1081943174,
+      "start": [
+        -24.835384,
+        34.266076
+      ],
+      "end": [
+        -24.821378,
+        34.278515
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 100,
+      "nearby_zone": null,
+      "points": [
+        [
+          -24.835384,
+          34.266076
+        ],
+        [
+          -24.8318,
+          34.269247
+        ],
+        [
+          -24.829391,
+          34.271382
+        ],
+        [
+          -24.821378,
+          34.278515
+        ]
+      ],
+      "routeStartKm": 290.065,
+      "routeEndKm": 292.065,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 17,
+      "id": "v3-way-61889272",
+      "road_id": "N1",
+      "osm_way_id": 61889272,
+      "start": [
+        -24.821378,
+        34.278515
+      ],
+      "end": [
+        -24.685118,
+        34.748122
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Quissico",
+      "points": [
+        [
+          -24.821378,
+          34.278515
+        ],
+        [
+          -24.790034,
+          34.311148
+        ],
+        [
+          -24.740744,
+          34.406809
+        ],
+        [
+          -24.707817,
+          34.479441
+        ],
+        [
+          -24.685206,
+          34.537851
+        ],
+        [
+          -24.673537,
+          34.574962
+        ],
+        [
+          -24.698591,
+          34.678038
+        ],
+        [
+          -24.70751,
+          34.719767
+        ],
+        [
+          -24.71019,
+          34.730217
+        ],
+        [
+          -24.715898,
+          34.739654
+        ],
+        [
+          -24.716956,
+          34.74222
+        ],
+        [
+          -24.715796,
+          34.747205
+        ],
+        [
+          -24.713324,
+          34.748951
+        ],
+        [
+          -24.685118,
+          34.748122
+        ]
+      ],
+      "routeStartKm": 292.065,
+      "routeEndKm": 348.188,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 18,
+      "id": "v3-way-1082160736",
+      "road_id": "N1",
+      "osm_way_id": 1082160736,
+      "start": [
+        -24.685118,
+        34.748122
+      ],
+      "end": [
+        -24.682387,
+        34.748494
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Choúla",
+      "points": [
+        [
+          -24.685118,
+          34.748122
+        ],
+        [
+          -24.682387,
+          34.748494
+        ]
+      ],
+      "routeStartKm": 348.188,
+      "routeEndKm": 348.494,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 19,
+      "id": "v3-way-1082160735",
+      "road_id": "N1",
+      "osm_way_id": 1082160735,
+      "start": [
+        -24.682387,
+        34.748494
+      ],
+      "end": [
+        -24.677757,
+        34.749142
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Choúla",
+      "points": [
+        [
+          -24.682387,
+          34.748494
+        ],
+        [
+          -24.680065,
+          34.748811
+        ],
+        [
+          -24.67891,
+          34.748989
+        ],
+        [
+          -24.677757,
+          34.749142
+        ]
+      ],
+      "routeStartKm": 348.494,
+      "routeEndKm": 349.013,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 20,
+      "id": "v3-way-1082160842",
+      "road_id": "N1",
+      "osm_way_id": 1082160842,
+      "start": [
+        -24.677757,
+        34.749142
+      ],
+      "end": [
+        -24.646079,
+        34.762831
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Choúla",
+      "points": [
+        [
+          -24.677757,
+          34.749142
+        ],
+        [
+          -24.676592,
+          34.749297
+        ],
+        [
+          -24.675851,
+          34.749469
+        ],
+        [
+          -24.67523,
+          34.749694
+        ],
+        [
+          -24.67316,
+          34.750621
+        ],
+        [
+          -24.646079,
+          34.762831
+        ]
+      ],
+      "routeStartKm": 349.013,
+      "routeEndKm": 352.803,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 21,
+      "id": "v3-way-1082160841",
+      "road_id": "N1",
+      "osm_way_id": 1082160841,
+      "start": [
+        -24.646079,
+        34.762831
+      ],
+      "end": [
+        -24.643978,
+        34.763778
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.646079,
+          34.762831
+        ],
+        [
+          -24.643978,
+          34.763778
+        ]
+      ],
+      "routeStartKm": 352.803,
+      "routeEndKm": 353.056,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 22,
+      "id": "v3-way-1082160840",
+      "road_id": "N1",
+      "osm_way_id": 1082160840,
+      "start": [
+        -24.643978,
+        34.763778
+      ],
+      "end": [
+        -24.640398,
+        34.765394
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.643978,
+          34.763778
+        ],
+        [
+          -24.6424,
+          34.764489
+        ],
+        [
+          -24.640398,
+          34.765394
+        ]
+      ],
+      "routeStartKm": 353.056,
+      "routeEndKm": 353.486,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 23,
+      "id": "v3-way-1082193752",
+      "road_id": "N1",
+      "osm_way_id": 1082193752,
+      "start": [
+        -24.640398,
+        34.765394
+      ],
+      "end": [
+        -24.624926,
+        34.774375
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.640398,
+          34.765394
+        ],
+        [
+          -24.637655,
+          34.766633
+        ],
+        [
+          -24.635001,
+          34.767832
+        ],
+        [
+          -24.634369,
+          34.768183
+        ],
+        [
+          -24.633284,
+          34.76888
+        ],
+        [
+          -24.624926,
+          34.774375
+        ]
+      ],
+      "routeStartKm": 353.486,
+      "routeEndKm": 355.436,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 24,
+      "id": "v3-way-1082193751",
+      "road_id": "N1",
+      "osm_way_id": 1082193751,
+      "start": [
+        -24.624926,
+        34.774375
+      ],
+      "end": [
+        -24.621867,
+        34.776387
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.624926,
+          34.774375
+        ],
+        [
+          -24.621867,
+          34.776387
+        ]
+      ],
+      "routeStartKm": 355.436,
+      "routeEndKm": 355.832,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 25,
+      "id": "v3-way-1082193750",
+      "road_id": "N1",
+      "osm_way_id": 1082193750,
+      "start": [
+        -24.621867,
+        34.776387
+      ],
+      "end": [
+        -24.618181,
+        34.77881
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.621867,
+          34.776387
+        ],
+        [
+          -24.61993,
+          34.77766
+        ],
+        [
+          -24.618181,
+          34.77881
+        ]
+      ],
+      "routeStartKm": 355.832,
+      "routeEndKm": 356.31,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 26,
+      "id": "v3-way-1082193848",
+      "road_id": "N1",
+      "osm_way_id": 1082193848,
+      "start": [
+        -24.618181,
+        34.77881
+      ],
+      "end": [
+        -24.587512,
+        34.812004
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chicoe",
+      "points": [
+        [
+          -24.618181,
+          34.77881
+        ],
+        [
+          -24.600122,
+          34.790681
+        ],
+        [
+          -24.599029,
+          34.79137
+        ],
+        [
+          -24.598407,
+          34.791866
+        ],
+        [
+          -24.59797,
+          34.792285
+        ],
+        [
+          -24.597517,
+          34.79284
+        ],
+        [
+          -24.597148,
+          34.793425
+        ],
+        [
+          -24.596641,
+          34.794393
+        ],
+        [
+          -24.588854,
+          34.809427
+        ],
+        [
+          -24.587512,
+          34.812004
+        ]
+      ],
+      "routeStartKm": 356.31,
+      "routeEndKm": 361.238,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 27,
+      "id": "v3-way-1082193847",
+      "road_id": "N1",
+      "osm_way_id": 1082193847,
+      "start": [
+        -24.587512,
+        34.812004
+      ],
+      "end": [
+        -24.586368,
+        34.8142
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Guilundo",
+      "points": [
+        [
+          -24.587512,
+          34.812004
+        ],
+        [
+          -24.586368,
+          34.8142
+        ]
+      ],
+      "routeStartKm": 361.238,
+      "routeEndKm": 361.494,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 28,
+      "id": "v3-way-1082193846",
+      "road_id": "N1",
+      "osm_way_id": 1082193846,
+      "start": [
+        -24.586368,
+        34.8142
+      ],
+      "end": [
+        -24.584661,
+        34.817482
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Guilundo",
+      "points": [
+        [
+          -24.586368,
+          34.8142
+        ],
+        [
+          -24.585345,
+          34.816165
+        ],
+        [
+          -24.584661,
+          34.817482
+        ]
+      ],
+      "routeStartKm": 361.494,
+      "routeEndKm": 361.876,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 29,
+      "id": "v3-way-1082340095",
+      "road_id": "N1",
+      "osm_way_id": 1082340095,
+      "start": [
+        -24.584661,
+        34.817482
+      ],
+      "end": [
+        -24.544666,
+        34.87844
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Guilundo",
+      "points": [
+        [
+          -24.584661,
+          34.817482
+        ],
+        [
+          -24.581268,
+          34.824016
+        ],
+        [
+          -24.577278,
+          34.831724
+        ],
+        [
+          -24.576951,
+          34.832298
+        ],
+        [
+          -24.576414,
+          34.833119
+        ],
+        [
+          -24.575201,
+          34.83481
+        ],
+        [
+          -24.574201,
+          34.836217
+        ],
+        [
+          -24.57116,
+          34.840494
+        ],
+        [
+          -24.546417,
+          34.875225
+        ],
+        [
+          -24.545471,
+          34.876552
+        ],
+        [
+          -24.545135,
+          34.877161
+        ],
+        [
+          -24.544886,
+          34.87772
+        ],
+        [
+          -24.544666,
+          34.87844
+        ]
+      ],
+      "routeStartKm": 361.876,
+      "routeEndKm": 369.491,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 30,
+      "id": "v3-way-1082340094",
+      "road_id": "N1",
+      "osm_way_id": 1082340094,
+      "start": [
+        -24.544666,
+        34.87844
+      ],
+      "end": [
+        -24.544102,
+        34.882183
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Guilundo",
+      "points": [
+        [
+          -24.544666,
+          34.87844
+        ],
+        [
+          -24.544487,
+          34.879443
+        ],
+        [
+          -24.544271,
+          34.881
+        ],
+        [
+          -24.544102,
+          34.882183
+        ]
+      ],
+      "routeStartKm": 369.491,
+      "routeEndKm": 369.871,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 31,
+      "id": "v3-way-1082340093",
+      "road_id": "N1",
+      "osm_way_id": 1082340093,
+      "start": [
+        -24.544102,
+        34.882183
+      ],
+      "end": [
+        -24.54327,
+        34.888002
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Guilundo",
+      "points": [
+        [
+          -24.544102,
+          34.882183
+        ],
+        [
+          -24.54327,
+          34.888002
+        ]
+      ],
+      "routeStartKm": 369.871,
+      "routeEndKm": 370.466,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 32,
+      "id": "v3-way-1082341298",
+      "road_id": "N1",
+      "osm_way_id": 1082341298,
+      "start": [
+        -24.54327,
+        34.888002
+      ],
+      "end": [
+        -24.53205,
+        34.94715
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.54327,
+          34.888002
+        ],
+        [
+          -24.542963,
+          34.890294
+        ],
+        [
+          -24.54169,
+          34.908087
+        ],
+        [
+          -24.540361,
+          34.926857
+        ],
+        [
+          -24.540281,
+          34.927984
+        ],
+        [
+          -24.540168,
+          34.929583
+        ],
+        [
+          -24.540128,
+          34.930145
+        ],
+        [
+          -24.540053,
+          34.931186
+        ],
+        [
+          -24.539943,
+          34.932701
+        ],
+        [
+          -24.539838,
+          34.933243
+        ],
+        [
+          -24.539433,
+          34.934536
+        ],
+        [
+          -24.538843,
+          34.935639
+        ],
+        [
+          -24.533506,
+          34.944667
+        ],
+        [
+          -24.53205,
+          34.94715
+        ]
+      ],
+      "routeStartKm": 370.466,
+      "routeEndKm": 376.708,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 33,
+      "id": "v3-way-1082341297",
+      "road_id": "N1",
+      "osm_way_id": 1082341297,
+      "start": [
+        -24.53205,
+        34.94715
+      ],
+      "end": [
+        -24.529955,
+        34.950724
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.53205,
+          34.94715
+        ],
+        [
+          -24.529955,
+          34.950724
+        ]
+      ],
+      "routeStartKm": 376.708,
+      "routeEndKm": 377.138,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 34,
+      "id": "v3-way-1082341295",
+      "road_id": "N1",
+      "osm_way_id": 1082341295,
+      "start": [
+        -24.529955,
+        34.950724
+      ],
+      "end": [
+        -24.522789,
+        34.962908
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.529955,
+          34.950724
+        ],
+        [
+          -24.528941,
+          34.952456
+        ],
+        [
+          -24.522789,
+          34.962908
+        ]
+      ],
+      "routeStartKm": 377.138,
+      "routeEndKm": 378.605,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 35,
+      "id": "v3-way-1082341294",
+      "road_id": "N1",
+      "osm_way_id": 1082341294,
+      "start": [
+        -24.522789,
+        34.962908
+      ],
+      "end": [
+        -24.520669,
+        34.966499
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.522789,
+          34.962908
+        ],
+        [
+          -24.520669,
+          34.966499
+        ]
+      ],
+      "routeStartKm": 378.605,
+      "routeEndKm": 379.038,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 36,
+      "id": "v3-way-1082341296",
+      "road_id": "N1",
+      "osm_way_id": 1082341296,
+      "start": [
+        -24.520669,
+        34.966499
+      ],
+      "end": [
+        -24.513788,
+        34.979076
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.520669,
+          34.966499
+        ],
+        [
+          -24.519372,
+          34.968715
+        ],
+        [
+          -24.517202,
+          34.972425
+        ],
+        [
+          -24.51619,
+          34.974125
+        ],
+        [
+          -24.515298,
+          34.975656
+        ],
+        [
+          -24.514789,
+          34.976538
+        ],
+        [
+          -24.514633,
+          34.97684
+        ],
+        [
+          -24.514511,
+          34.977112
+        ],
+        [
+          -24.514232,
+          34.977789
+        ],
+        [
+          -24.51406,
+          34.97828
+        ],
+        [
+          -24.513788,
+          34.979076
+        ]
+      ],
+      "routeStartKm": 379.038,
+      "routeEndKm": 380.525,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 37,
+      "id": "v3-way-1082341293",
+      "road_id": "N1",
+      "osm_way_id": 1082341293,
+      "start": [
+        -24.513788,
+        34.979076
+      ],
+      "end": [
+        -24.504258,
+        35.004745
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Chicorôa",
+      "points": [
+        [
+          -24.513788,
+          34.979076
+        ],
+        [
+          -24.509545,
+          34.991526
+        ],
+        [
+          -24.507595,
+          34.997214
+        ],
+        [
+          -24.507577,
+          34.997265
+        ],
+        [
+          -24.506555,
+          35.000286
+        ],
+        [
+          -24.506179,
+          35.001359
+        ],
+        [
+          -24.505902,
+          35.002086
+        ],
+        [
+          -24.505811,
+          35.002279
+        ],
+        [
+          -24.505656,
+          35.002616
+        ],
+        [
+          -24.505467,
+          35.002975
+        ],
+        [
+          -24.505119,
+          35.003563
+        ],
+        [
+          -24.504801,
+          35.00404
+        ],
+        [
+          -24.504258,
+          35.004745
+        ]
+      ],
+      "routeStartKm": 380.525,
+      "routeEndKm": 383.336,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 38,
+      "id": "v3-way-1082341292",
+      "road_id": "N1",
+      "osm_way_id": 1082341292,
+      "start": [
+        -24.504258,
+        35.004745
+      ],
+      "end": [
+        -24.501655,
+        35.007406
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Inharrime",
+      "points": [
+        [
+          -24.504258,
+          35.004745
+        ],
+        [
+          -24.503773,
+          35.005279
+        ],
+        [
+          -24.502715,
+          35.006342
+        ],
+        [
+          -24.501655,
+          35.007406
+        ]
+      ],
+      "routeStartKm": 383.336,
+      "routeEndKm": 383.729,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 39,
+      "id": "v3-way-1082160734",
+      "road_id": "N1",
+      "osm_way_id": 1082160734,
+      "start": [
+        -24.501655,
+        35.007406
+      ],
+      "end": [
+        -24.493194,
+        35.013875
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inharrime",
+      "points": [
+        [
+          -24.501655,
+          35.007406
+        ],
+        [
+          -24.499468,
+          35.009586
+        ],
+        [
+          -24.497207,
+          35.011894
+        ],
+        [
+          -24.496519,
+          35.012568
+        ],
+        [
+          -24.495901,
+          35.013189
+        ],
+        [
+          -24.49558,
+          35.013449
+        ],
+        [
+          -24.495506,
+          35.013496
+        ],
+        [
+          -24.495294,
+          35.013628
+        ],
+        [
+          -24.495166,
+          35.013689
+        ],
+        [
+          -24.494796,
+          35.013831
+        ],
+        [
+          -24.494569,
+          35.013882
+        ],
+        [
+          -24.494399,
+          35.013899
+        ],
+        [
+          -24.493845,
+          35.013913
+        ],
+        [
+          -24.493194,
+          35.013875
+        ]
+      ],
+      "routeStartKm": 383.729,
+      "routeEndKm": 384.903,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 40,
+      "id": "v3-way-61889275",
+      "road_id": "N1",
+      "osm_way_id": 61889275,
+      "start": [
+        -24.493194,
+        35.013875
+      ],
+      "end": [
+        -24.49221,
+        35.013802
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inharrime",
+      "points": [
+        [
+          -24.493194,
+          35.013875
+        ],
+        [
+          -24.49221,
+          35.013802
+        ]
+      ],
+      "routeStartKm": 384.903,
+      "routeEndKm": 385.012,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 41,
+      "id": "v3-way-1082341291",
+      "road_id": "N1",
+      "osm_way_id": 1082341291,
+      "start": [
+        -24.49221,
+        35.013802
+      ],
+      "end": [
+        -24.44412,
+        35.055919
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inharrime",
+      "points": [
+        [
+          -24.49221,
+          35.013802
+        ],
+        [
+          -24.489433,
+          35.014226
+        ],
+        [
+          -24.48649,
+          35.017703
+        ],
+        [
+          -24.483042,
+          35.021449
+        ],
+        [
+          -24.479727,
+          35.024822
+        ],
+        [
+          -24.477696,
+          35.026311
+        ],
+        [
+          -24.4748,
+          35.028345
+        ],
+        [
+          -24.47145,
+          35.030696
+        ],
+        [
+          -24.466721,
+          35.033912
+        ],
+        [
+          -24.460199,
+          35.038514
+        ],
+        [
+          -24.452641,
+          35.044217
+        ],
+        [
+          -24.450802,
+          35.045815
+        ],
+        [
+          -24.44633,
+          35.052457
+        ],
+        [
+          -24.44412,
+          35.055919
+        ]
+      ],
+      "routeStartKm": 385.012,
+      "routeEndKm": 391.946,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 42,
+      "id": "v3-way-1082344482",
+      "road_id": "N1",
+      "osm_way_id": 1082344482,
+      "start": [
+        -24.44412,
+        35.055919
+      ],
+      "end": [
+        -24.422691,
+        35.094701
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Inhanombe",
+      "points": [
+        [
+          -24.44412,
+          35.055919
+        ],
+        [
+          -24.443665,
+          35.056601
+        ],
+        [
+          -24.441712,
+          35.059673
+        ],
+        [
+          -24.439011,
+          35.064077
+        ],
+        [
+          -24.437385,
+          35.06689
+        ],
+        [
+          -24.434667,
+          35.071504
+        ],
+        [
+          -24.433106,
+          35.074303
+        ],
+        [
+          -24.431121,
+          35.077962
+        ],
+        [
+          -24.43062,
+          35.078927
+        ],
+        [
+          -24.427843,
+          35.084097
+        ],
+        [
+          -24.427259,
+          35.085225
+        ],
+        [
+          -24.425675,
+          35.088481
+        ],
+        [
+          -24.423982,
+          35.091953
+        ],
+        [
+          -24.422691,
+          35.094701
+        ]
+      ],
+      "routeStartKm": 391.946,
+      "routeEndKm": 396.543,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 43,
+      "id": "v3-way-1082344481",
+      "road_id": "N1",
+      "osm_way_id": 1082344481,
+      "start": [
+        -24.422691,
+        35.094701
+      ],
+      "end": [
+        -24.421617,
+        35.097071
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Inhanombe",
+      "points": [
+        [
+          -24.422691,
+          35.094701
+        ],
+        [
+          -24.421617,
+          35.097071
+        ]
+      ],
+      "routeStartKm": 396.543,
+      "routeEndKm": 396.811,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 44,
+      "id": "v3-way-1082344480",
+      "road_id": "N1",
+      "osm_way_id": 1082344480,
+      "start": [
+        -24.421617,
+        35.097071
+      ],
+      "end": [
+        -24.398083,
+        35.144161
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inhanombe",
+      "points": [
+        [
+          -24.421617,
+          35.097071
+        ],
+        [
+          -24.420487,
+          35.099593
+        ],
+        [
+          -24.419652,
+          35.101503
+        ],
+        [
+          -24.418774,
+          35.10375
+        ],
+        [
+          -24.415971,
+          35.110943
+        ],
+        [
+          -24.415824,
+          35.111312
+        ],
+        [
+          -24.41539,
+          35.112285
+        ],
+        [
+          -24.412112,
+          35.116648
+        ],
+        [
+          -24.409958,
+          35.119426
+        ],
+        [
+          -24.409347,
+          35.120263
+        ],
+        [
+          -24.409076,
+          35.120707
+        ],
+        [
+          -24.40878,
+          35.121273
+        ],
+        [
+          -24.405561,
+          35.128107
+        ],
+        [
+          -24.398083,
+          35.144161
+        ]
+      ],
+      "routeStartKm": 396.811,
+      "routeEndKm": 402.275,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 45,
+      "id": "v3-way-1082344479",
+      "road_id": "N1",
+      "osm_way_id": 1082344479,
+      "start": [
+        -24.398083,
+        35.144161
+      ],
+      "end": [
+        -24.37487,
+        35.19211
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": null,
+      "points": [
+        [
+          -24.398083,
+          35.144161
+        ],
+        [
+          -24.395612,
+          35.149529
+        ],
+        [
+          -24.395013,
+          35.150808
+        ],
+        [
+          -24.394831,
+          35.151366
+        ],
+        [
+          -24.394318,
+          35.154415
+        ],
+        [
+          -24.393977,
+          35.156727
+        ],
+        [
+          -24.391666,
+          35.172521
+        ],
+        [
+          -24.391044,
+          35.176689
+        ],
+        [
+          -24.390577,
+          35.17798
+        ],
+        [
+          -24.390019,
+          35.178827
+        ],
+        [
+          -24.386243,
+          35.182758
+        ],
+        [
+          -24.379237,
+          35.189858
+        ],
+        [
+          -24.375205,
+          35.191955
+        ],
+        [
+          -24.37487,
+          35.19211
+        ]
+      ],
+      "routeStartKm": 402.275,
+      "routeEndKm": 408.103,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 46,
+      "id": "v3-way-1082344478",
+      "road_id": "N1",
+      "osm_way_id": 1082344478,
+      "start": [
+        -24.37487,
+        35.19211
+      ],
+      "end": [
+        -24.37047,
+        35.194145
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.37487,
+          35.19211
+        ],
+        [
+          -24.37047,
+          35.194145
+        ]
+      ],
+      "routeStartKm": 408.103,
+      "routeEndKm": 408.634,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 47,
+      "id": "v3-way-1082344477",
+      "road_id": "N1",
+      "osm_way_id": 1082344477,
+      "start": [
+        -24.37047,
+        35.194145
+      ],
+      "end": [
+        -24.365416,
+        35.196482
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.37047,
+          35.194145
+        ],
+        [
+          -24.367099,
+          35.195704
+        ],
+        [
+          -24.367019,
+          35.19574
+        ],
+        [
+          -24.366817,
+          35.195834
+        ],
+        [
+          -24.36569,
+          35.196355
+        ],
+        [
+          -24.365416,
+          35.196482
+        ]
+      ],
+      "routeStartKm": 408.634,
+      "routeEndKm": 409.244,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 48,
+      "id": "v3-way-1082344476",
+      "road_id": "N1",
+      "osm_way_id": 1082344476,
+      "start": [
+        -24.365416,
+        35.196482
+      ],
+      "end": [
+        -24.340525,
+        35.208282
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.365416,
+          35.196482
+        ],
+        [
+          -24.360698,
+          35.198664
+        ],
+        [
+          -24.357597,
+          35.200097
+        ],
+        [
+          -24.349187,
+          35.204011
+        ],
+        [
+          -24.348739,
+          35.204239
+        ],
+        [
+          -24.340525,
+          35.208282
+        ]
+      ],
+      "routeStartKm": 409.244,
+      "routeEndKm": 412.26,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 49,
+      "id": "v3-way-1082344475",
+      "road_id": "N1",
+      "osm_way_id": 1082344475,
+      "start": [
+        -24.340525,
+        35.208282
+      ],
+      "end": [
+        -24.335132,
+        35.21094
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.340525,
+          35.208282
+        ],
+        [
+          -24.335132,
+          35.21094
+        ]
+      ],
+      "routeStartKm": 412.26,
+      "routeEndKm": 412.917,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 50,
+      "id": "v3-way-1082344474",
+      "road_id": "N1",
+      "osm_way_id": 1082344474,
+      "start": [
+        -24.335132,
+        35.21094
+      ],
+      "end": [
+        -24.329918,
+        35.21346
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.335132,
+          35.21094
+        ],
+        [
+          -24.332409,
+          35.212256
+        ],
+        [
+          -24.331869,
+          35.212517
+        ],
+        [
+          -24.330422,
+          35.213217
+        ],
+        [
+          -24.329918,
+          35.21346
+        ]
+      ],
+      "routeStartKm": 412.917,
+      "routeEndKm": 413.55,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 51,
+      "id": "v3-way-61889284",
+      "road_id": "N1",
+      "osm_way_id": 61889284,
+      "start": [
+        -24.329918,
+        35.21346
+      ],
+      "end": [
+        -24.272814,
+        35.237942
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Inhacoongo",
+      "points": [
+        [
+          -24.329918,
+          35.21346
+        ],
+        [
+          -24.320582,
+          35.218036
+        ],
+        [
+          -24.309832,
+          35.223418
+        ],
+        [
+          -24.299599,
+          35.228541
+        ],
+        [
+          -24.297885,
+          35.229408
+        ],
+        [
+          -24.29256,
+          35.232091
+        ],
+        [
+          -24.289693,
+          35.233561
+        ],
+        [
+          -24.288364,
+          35.234176
+        ],
+        [
+          -24.286907,
+          35.234551
+        ],
+        [
+          -24.286097,
+          35.234749
+        ],
+        [
+          -24.283508,
+          35.235377
+        ],
+        [
+          -24.278858,
+          35.236503
+        ],
+        [
+          -24.278097,
+          35.236671
+        ],
+        [
+          -24.272814,
+          35.237942
+        ]
+      ],
+      "routeStartKm": 413.55,
+      "routeEndKm": 420.396,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 52,
+      "id": "v3-way-1082344472",
+      "road_id": "N1",
+      "osm_way_id": 1082344472,
+      "start": [
+        -24.272814,
+        35.237942
+      ],
+      "end": [
+        -24.269994,
+        35.238501
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.272814,
+          35.237942
+        ],
+        [
+          -24.271342,
+          35.238305
+        ],
+        [
+          -24.270731,
+          35.238434
+        ],
+        [
+          -24.269994,
+          35.238501
+        ]
+      ],
+      "routeStartKm": 420.396,
+      "routeEndKm": 420.715,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 53,
+      "id": "v3-way-1082344473",
+      "road_id": "N1",
+      "osm_way_id": 1082344473,
+      "start": [
+        -24.269994,
+        35.238501
+      ],
+      "end": [
+        -24.265483,
+        35.235731
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.269994,
+          35.238501
+        ],
+        [
+          -24.269615,
+          35.238474
+        ],
+        [
+          -24.269141,
+          35.238398
+        ],
+        [
+          -24.268698,
+          35.238271
+        ],
+        [
+          -24.268388,
+          35.238156
+        ],
+        [
+          -24.268099,
+          35.238022
+        ],
+        [
+          -24.26767,
+          35.237775
+        ],
+        [
+          -24.267449,
+          35.237591
+        ],
+        [
+          -24.267038,
+          35.23725
+        ],
+        [
+          -24.265483,
+          35.235731
+        ]
+      ],
+      "routeStartKm": 420.715,
+      "routeEndKm": 421.29,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 54,
+      "id": "v3-way-1082344471",
+      "road_id": "N1",
+      "osm_way_id": 1082344471,
+      "start": [
+        -24.265483,
+        35.235731
+      ],
+      "end": [
+        -24.261117,
+        35.229833
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.265483,
+          35.235731
+        ],
+        [
+          -24.263845,
+          35.2341
+        ],
+        [
+          -24.263405,
+          35.233682
+        ],
+        [
+          -24.262739,
+          35.232835
+        ],
+        [
+          -24.261117,
+          35.229833
+        ]
+      ],
+      "routeStartKm": 421.29,
+      "routeEndKm": 422.06,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 55,
+      "id": "v3-way-234483579",
+      "road_id": "N1",
+      "osm_way_id": 234483579,
+      "start": [
+        -24.261117,
+        35.229833
+      ],
+      "end": [
+        -24.261041,
+        35.229691
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.261117,
+          35.229833
+        ],
+        [
+          -24.261041,
+          35.229691
+        ]
+      ],
+      "routeStartKm": 422.06,
+      "routeEndKm": 422.076,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 56,
+      "id": "v3-way-1082344470",
+      "road_id": "N1",
+      "osm_way_id": 1082344470,
+      "start": [
+        -24.261041,
+        35.229691
+      ],
+      "end": [
+        -24.225579,
+        35.209246
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.261041,
+          35.229691
+        ],
+        [
+          -24.260486,
+          35.228643
+        ],
+        [
+          -24.260123,
+          35.227985
+        ],
+        [
+          -24.259526,
+          35.227234
+        ],
+        [
+          -24.259233,
+          35.226987
+        ],
+        [
+          -24.258725,
+          35.226632
+        ],
+        [
+          -24.254722,
+          35.224472
+        ],
+        [
+          -24.245882,
+          35.21974
+        ],
+        [
+          -24.243338,
+          35.218378
+        ],
+        [
+          -24.233635,
+          35.213189
+        ],
+        [
+          -24.232871,
+          35.212797
+        ],
+        [
+          -24.227214,
+          35.20975
+        ],
+        [
+          -24.226563,
+          35.209458
+        ],
+        [
+          -24.225579,
+          35.209246
+        ]
+      ],
+      "routeStartKm": 422.076,
+      "routeEndKm": 426.551,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 57,
+      "id": "v3-way-1082344469",
+      "road_id": "N1",
+      "osm_way_id": 1082344469,
+      "start": [
+        -24.225579,
+        35.209246
+      ],
+      "end": [
+        -24.222879,
+        35.209473
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.225579,
+          35.209246
+        ],
+        [
+          -24.225009,
+          35.209232
+        ],
+        [
+          -24.224533,
+          35.209256
+        ],
+        [
+          -24.222879,
+          35.209473
+        ]
+      ],
+      "routeStartKm": 426.551,
+      "routeEndKm": 426.844,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 58,
+      "id": "v3-way-1082344468",
+      "road_id": "N1",
+      "osm_way_id": 1082344468,
+      "start": [
+        -24.222879,
+        35.209473
+      ],
+      "end": [
+        -24.2185,
+        35.209765
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 60,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.222879,
+          35.209473
+        ],
+        [
+          -24.221378,
+          35.209592
+        ],
+        [
+          -24.2185,
+          35.209765
+        ]
+      ],
+      "routeStartKm": 426.844,
+      "routeEndKm": 427.332,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 59,
+      "id": "v3-way-1082344903",
+      "road_id": "N1",
+      "osm_way_id": 1082344903,
+      "start": [
+        -24.2185,
+        35.209765
+      ],
+      "end": [
+        -24.152885,
+        35.215811
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Magaiça Bairro 1",
+      "points": [
+        [
+          -24.2185,
+          35.209765
+        ],
+        [
+          -24.217126,
+          35.209892
+        ],
+        [
+          -24.216282,
+          35.20997
+        ],
+        [
+          -24.183111,
+          35.213059
+        ],
+        [
+          -24.152885,
+          35.215811
+        ]
+      ],
+      "routeStartKm": 427.332,
+      "routeEndKm": 434.654,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 60,
+      "id": "v3-way-234483578",
+      "road_id": "N1",
+      "osm_way_id": 234483578,
+      "start": [
+        -24.152885,
+        35.215811
+      ],
+      "end": [
+        -24.093788,
+        35.273376
+      ],
+      "direction": "F",
+      "osm_maxspeed_kmh": 80,
+      "nearby_zone": "Lindela",
+      "points": [
+        [
+          -24.152885,
+          35.215811
+        ],
+        [
+          -24.147861,
+          35.216306
+        ],
+        [
+          -24.146671,
+          35.216694
+        ],
+        [
+          -24.145715,
+          35.217322
+        ],
+        [
+          -24.138814,
+          35.224169
+        ],
+        [
+          -24.1282,
+          35.235407
+        ],
+        [
+          -24.104785,
+          35.266571
+        ],
+        [
+          -24.10019,
+          35.269935
+        ],
+        [
+          -24.098593,
+          35.271065
+        ],
+        [
+          -24.09727,
+          35.271956
+        ],
+        [
+          -24.096759,
+          35.272335
+        ],
+        [
+          -24.095659,
+          35.273124
+        ],
+        [
+          -24.094842,
+          35.273488
+        ],
+        [
+          -24.093788,
+          35.273376
+        ]
+      ],
+      "routeStartKm": 434.654,
+      "routeEndKm": 443.658,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 61,
+      "id": "v3-way-61889270",
+      "road_id": "N5",
+      "osm_way_id": 61889270,
+      "start": [
+        -24.095591,
+        35.273191
+      ],
+      "end": [
+        -24.095162,
+        35.275312
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Lindela",
+      "points": [
+        [
+          -24.095591,
+          35.273191
+        ],
+        [
+          -24.095429,
+          35.273395
+        ],
+        [
+          -24.095319,
+          35.273595
+        ],
+        [
+          -24.095213,
+          35.273826
+        ],
+        [
+          -24.095125,
+          35.274062
+        ],
+        [
+          -24.095061,
+          35.274431
+        ],
+        [
+          -24.095035,
+          35.274699
+        ],
+        [
+          -24.09507,
+          35.275019
+        ],
+        [
+          -24.095162,
+          35.275312
+        ]
+      ],
+      "routeStartKm": 443.461,
+      "routeEndKm": 443.505,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 62,
+      "id": "v3-way-226774483",
+      "road_id": "N5",
+      "osm_way_id": 226774483,
+      "start": [
+        -24.095162,
+        35.275312
+      ],
+      "end": [
+        -24.104837,
+        35.29777
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Lindela",
+      "points": [
+        [
+          -24.095162,
+          35.275312
+        ],
+        [
+          -24.095566,
+          35.276334
+        ],
+        [
+          -24.095821,
+          35.276963
+        ],
+        [
+          -24.097139,
+          35.280026
+        ],
+        [
+          -24.097516,
+          35.280879
+        ],
+        [
+          -24.104837,
+          35.29777
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 63,
+      "id": "v3-way-226774482",
+      "road_id": "N5",
+      "osm_way_id": 226774482,
+      "start": [
+        -24.104837,
+        35.29777
+      ],
+      "end": [
+        -24.104974,
+        35.298087
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Jangamo",
+      "points": [
+        [
+          -24.104837,
+          35.29777
+        ],
+        [
+          -24.104974,
+          35.298087
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 64,
+      "id": "v3-way-243291902",
+      "road_id": "N5",
+      "osm_way_id": 243291902,
+      "start": [
+        -24.104974,
+        35.298087
+      ],
+      "end": [
+        -24.102807,
+        35.313407
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Jangamo",
+      "points": [
+        [
+          -24.104974,
+          35.298087
+        ],
+        [
+          -24.107315,
+          35.303434
+        ],
+        [
+          -24.108213,
+          35.305506
+        ],
+        [
+          -24.108621,
+          35.306793
+        ],
+        [
+          -24.108656,
+          35.307566
+        ],
+        [
+          -24.10857,
+          35.308306
+        ],
+        [
+          -24.108268,
+          35.309222
+        ],
+        [
+          -24.107962,
+          35.309769
+        ],
+        [
+          -24.107661,
+          35.31015
+        ],
+        [
+          -24.106569,
+          35.311271
+        ],
+        [
+          -24.105188,
+          35.312663
+        ],
+        [
+          -24.104555,
+          35.313056
+        ],
+        [
+          -24.103989,
+          35.313263
+        ],
+        [
+          -24.102807,
+          35.313407
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 65,
+      "id": "v3-way-243291903",
+      "road_id": "N5",
+      "osm_way_id": 243291903,
+      "start": [
+        -24.102807,
+        35.313407
+      ],
+      "end": [
+        -24.102688,
+        35.313411
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Jangamo",
+      "points": [
+        [
+          -24.102807,
+          35.313407
+        ],
+        [
+          -24.102688,
+          35.313411
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 66,
+      "id": "v3-way-232443382",
+      "road_id": "N5",
+      "osm_way_id": 232443382,
+      "start": [
+        -24.102688,
+        35.313411
+      ],
+      "end": [
+        -23.959458,
+        35.389053
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": null,
+      "points": [
+        [
+          -24.102688,
+          35.313411
+        ],
+        [
+          -24.09125,
+          35.313402
+        ],
+        [
+          -24.072759,
+          35.314865
+        ],
+        [
+          -24.069549,
+          35.316358
+        ],
+        [
+          -24.044427,
+          35.330444
+        ],
+        [
+          -24.033202,
+          35.340142
+        ],
+        [
+          -24.026644,
+          35.34253
+        ],
+        [
+          -24.012295,
+          35.345317
+        ],
+        [
+          -23.984968,
+          35.368548
+        ],
+        [
+          -23.979419,
+          35.373292
+        ],
+        [
+          -23.973267,
+          35.378543
+        ],
+        [
+          -23.967366,
+          35.383574
+        ],
+        [
+          -23.963347,
+          35.386511
+        ],
+        [
+          -23.959458,
+          35.389053
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 67,
+      "id": "v3-way-232443383",
+      "road_id": "N5",
+      "osm_way_id": 232443383,
+      "start": [
+        -23.959458,
+        35.389053
+      ],
+      "end": [
+        -23.959317,
+        35.389142
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Guiúa",
+      "points": [
+        [
+          -23.959458,
+          35.389053
+        ],
+        [
+          -23.959317,
+          35.389142
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "seq": 68,
+      "id": "v3-way-76615304",
+      "road_id": "N5",
+      "osm_way_id": 76615304,
+      "start": [
+        -23.959317,
+        35.389142
+      ],
+      "end": [
+        -23.866837,
+        35.379913
+      ],
+      "direction": "B",
+      "osm_maxspeed_kmh": null,
+      "nearby_zone": "Inhambane",
+      "points": [
+        [
+          -23.959317,
+          35.389142
+        ],
+        [
+          -23.950519,
+          35.394898
+        ],
+        [
+          -23.944748,
+          35.397988
+        ],
+        [
+          -23.935479,
+          35.399502
+        ],
+        [
+          -23.928467,
+          35.400639
+        ],
+        [
+          -23.921078,
+          35.401848
+        ],
+        [
+          -23.913634,
+          35.403048
+        ],
+        [
+          -23.907574,
+          35.402211
+        ],
+        [
+          -23.902348,
+          35.398906
+        ],
+        [
+          -23.892915,
+          35.392945
+        ],
+        [
+          -23.885416,
+          35.387674
+        ],
+        [
+          -23.881394,
+          35.383173
+        ],
+        [
+          -23.87357,
+          35.382429
+        ],
+        [
+          -23.866837,
+          35.379913
+        ]
+      ],
+      "routeStartKm": null,
+      "routeEndKm": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    }
+  ],
+  "national_coverage": [
+    {
+      "ref": "N1",
+      "total_ways": 828,
+      "numeric_ways": 180,
+      "non_numeric_ways": 648,
+      "osm_values_kmh": [
+        20,
+        30,
+        40,
+        50,
+        60,
+        80,
+        100
+      ]
+    },
+    {
+      "ref": "EN2",
+      "total_ways": 2,
+      "numeric_ways": 2,
+      "non_numeric_ways": 0,
+      "osm_values_kmh": [
+        60
+      ]
+    },
+    {
+      "ref": "N2",
+      "total_ways": 117,
+      "numeric_ways": 78,
+      "non_numeric_ways": 39,
+      "osm_values_kmh": [
+        60
+      ]
+    },
+    {
+      "ref": "N3",
+      "total_ways": 17,
+      "numeric_ways": 0,
+      "non_numeric_ways": 17,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N4",
+      "total_ways": 189,
+      "numeric_ways": 66,
+      "non_numeric_ways": 123,
+      "osm_values_kmh": [
+        60,
+        80
+      ]
+    },
+    {
+      "ref": "N5",
+      "total_ways": 9,
+      "numeric_ways": 0,
+      "non_numeric_ways": 9,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N6",
+      "total_ways": 208,
+      "numeric_ways": 98,
+      "non_numeric_ways": 110,
+      "osm_values_kmh": [
+        30,
+        40,
+        60,
+        80,
+        120
+      ]
+    },
+    {
+      "ref": "N7",
+      "total_ways": 226,
+      "numeric_ways": 60,
+      "non_numeric_ways": 166,
+      "osm_values_kmh": [
+        30,
+        40,
+        60,
+        80
+      ]
+    },
+    {
+      "ref": "N8",
+      "total_ways": 46,
+      "numeric_ways": 1,
+      "non_numeric_ways": 45,
+      "osm_values_kmh": [
+        60
+      ]
+    },
+    {
+      "ref": "N9",
+      "total_ways": 31,
+      "numeric_ways": 0,
+      "non_numeric_ways": 31,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N10",
+      "total_ways": 13,
+      "numeric_ways": 0,
+      "non_numeric_ways": 13,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N11",
+      "total_ways": 31,
+      "numeric_ways": 0,
+      "non_numeric_ways": 31,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N12",
+      "total_ways": 3,
+      "numeric_ways": 0,
+      "non_numeric_ways": 3,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N13",
+      "total_ways": 180,
+      "numeric_ways": 14,
+      "non_numeric_ways": 166,
+      "osm_values_kmh": [
+        40,
+        60,
+        80
+      ]
+    },
+    {
+      "ref": "N14",
+      "total_ways": 73,
+      "numeric_ways": 1,
+      "non_numeric_ways": 72,
+      "osm_values_kmh": [
+        60
+      ]
+    },
+    {
+      "ref": "N101",
+      "total_ways": 15,
+      "numeric_ways": 0,
+      "non_numeric_ways": 15,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N102",
+      "total_ways": 12,
+      "numeric_ways": 0,
+      "non_numeric_ways": 12,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N103",
+      "total_ways": 62,
+      "numeric_ways": 0,
+      "non_numeric_ways": 62,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N104",
+      "total_ways": 122,
+      "numeric_ways": 84,
+      "non_numeric_ways": 38,
+      "osm_values_kmh": [
+        10,
+        20,
+        40,
+        60,
+        80
+      ]
+    },
+    {
+      "ref": "N105",
+      "total_ways": 6,
+      "numeric_ways": 0,
+      "non_numeric_ways": 6,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N200",
+      "total_ways": 100,
+      "numeric_ways": 12,
+      "non_numeric_ways": 88,
+      "osm_values_kmh": [
+        40,
+        50,
+        60
+      ]
+    },
+    {
+      "ref": "N201",
+      "total_ways": 9,
+      "numeric_ways": 0,
+      "non_numeric_ways": 9,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N220",
+      "total_ways": 16,
+      "numeric_ways": 0,
+      "non_numeric_ways": 16,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N221",
+      "total_ways": 68,
+      "numeric_ways": 0,
+      "non_numeric_ways": 68,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N222",
+      "total_ways": 29,
+      "numeric_ways": 0,
+      "non_numeric_ways": 29,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N240",
+      "total_ways": 12,
+      "numeric_ways": 0,
+      "non_numeric_ways": 12,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N241",
+      "total_ways": 9,
+      "numeric_ways": 0,
+      "non_numeric_ways": 9,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N242",
+      "total_ways": 11,
+      "numeric_ways": 1,
+      "non_numeric_ways": 10,
+      "osm_values_kmh": [
+        50
+      ]
+    },
+    {
+      "ref": "N260",
+      "total_ways": 61,
+      "numeric_ways": 0,
+      "non_numeric_ways": 61,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N261",
+      "total_ways": 24,
+      "numeric_ways": 0,
+      "non_numeric_ways": 24,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N280",
+      "total_ways": 49,
+      "numeric_ways": 0,
+      "non_numeric_ways": 49,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N281",
+      "total_ways": 3,
+      "numeric_ways": 0,
+      "non_numeric_ways": 3,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N282",
+      "total_ways": 24,
+      "numeric_ways": 0,
+      "non_numeric_ways": 24,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N283",
+      "total_ways": 15,
+      "numeric_ways": 0,
+      "non_numeric_ways": 15,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N300",
+      "total_ways": 5,
+      "numeric_ways": 0,
+      "non_numeric_ways": 5,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N301",
+      "total_ways": 44,
+      "numeric_ways": 1,
+      "non_numeric_ways": 43,
+      "osm_values_kmh": [
+        60
+      ]
+    },
+    {
+      "ref": "N302",
+      "total_ways": 72,
+      "numeric_ways": 0,
+      "non_numeric_ways": 72,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N303",
+      "total_ways": 41,
+      "numeric_ways": 0,
+      "non_numeric_ways": 41,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N304",
+      "total_ways": 42,
+      "numeric_ways": 0,
+      "non_numeric_ways": 42,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N320",
+      "total_ways": 24,
+      "numeric_ways": 0,
+      "non_numeric_ways": 24,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N321",
+      "total_ways": 14,
+      "numeric_ways": 0,
+      "non_numeric_ways": 14,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N322",
+      "total_ways": 58,
+      "numeric_ways": 0,
+      "non_numeric_ways": 58,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N323",
+      "total_ways": 19,
+      "numeric_ways": 0,
+      "non_numeric_ways": 19,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N324",
+      "total_ways": 96,
+      "numeric_ways": 0,
+      "non_numeric_ways": 96,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N325",
+      "total_ways": 3,
+      "numeric_ways": 0,
+      "non_numeric_ways": 3,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N326",
+      "total_ways": 23,
+      "numeric_ways": 0,
+      "non_numeric_ways": 23,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N340",
+      "total_ways": 1,
+      "numeric_ways": 0,
+      "non_numeric_ways": 1,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N360",
+      "total_ways": 62,
+      "numeric_ways": 0,
+      "non_numeric_ways": 62,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N361",
+      "total_ways": 13,
+      "numeric_ways": 0,
+      "non_numeric_ways": 13,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N380",
+      "total_ways": 70,
+      "numeric_ways": 0,
+      "non_numeric_ways": 70,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "N381",
+      "total_ways": 5,
+      "numeric_ways": 0,
+      "non_numeric_ways": 5,
+      "osm_values_kmh": []
+    },
+    {
+      "ref": "Outras / sem ref",
+      "total_ways": 1719,
+      "numeric_ways": 1647,
+      "non_numeric_ways": 72,
+      "osm_values_kmh": [
+        10,
+        15,
+        20,
+        30,
+        40,
+        48.2803,
+        50,
+        60,
+        80,
+        100,
+        120
+      ]
+    }
+  ],
+  "national_examples": [
+    {
+      "id": "v3-ex-5172990",
+      "road_id": "N1",
+      "osm_way_id": 5172990,
+      "start": [
+        -25.878242,
+        32.56717
+      ],
+      "end": [
+        -25.885798,
+        32.566208
+      ],
+      "forward_kmh": 60,
+      "backward_kmh": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-30941869",
+      "road_id": "N2",
+      "osm_way_id": 30941869,
+      "start": [
+        -25.953852,
+        32.460453
+      ],
+      "end": [
+        -25.959098,
+        32.463597
+      ],
+      "forward_kmh": 60,
+      "backward_kmh": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-6246374",
+      "road_id": "N4",
+      "osm_way_id": 6246374,
+      "start": [
+        -25.443056,
+        31.98671
+      ],
+      "end": [
+        -25.445134,
+        31.987537
+      ],
+      "forward_kmh": 80,
+      "backward_kmh": 80,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-30107327",
+      "road_id": "N6",
+      "osm_way_id": 30107327,
+      "start": [
+        -19.004228,
+        33.095451
+      ],
+      "end": [
+        -18.987127,
+        33.050025
+      ],
+      "forward_kmh": 120,
+      "backward_kmh": 120,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-44077739",
+      "road_id": "N7",
+      "osm_way_id": 44077739,
+      "start": [
+        -16.152471,
+        33.596288
+      ],
+      "end": [
+        -16.157118,
+        33.591281
+      ],
+      "forward_kmh": 30,
+      "backward_kmh": 30,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-30106294",
+      "road_id": "N8",
+      "osm_way_id": 30106294,
+      "start": [
+        -14.923751,
+        39.981059
+      ],
+      "end": [
+        -15.112387,
+        39.284655
+      ],
+      "forward_kmh": 60,
+      "backward_kmh": 60,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    },
+    {
+      "id": "v3-ex-328646618",
+      "road_id": "N13",
+      "osm_way_id": 328646618,
+      "start": [
+        -15.058757,
+        39.183132
+      ],
+      "end": [
+        -15.065252,
+        39.172167
+      ],
+      "forward_kmh": 80,
+      "backward_kmh": null,
+      "voice_alert_numeric_enabled": false,
+      "verified_at": null,
+      "status": "unvalidated"
+    }
+  ]
+}

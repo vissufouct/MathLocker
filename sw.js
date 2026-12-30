@@ -4,7 +4,7 @@
  * cleans old cache versions on activate, and exposes cache verification over postMessage.
  */
 
-const CACHE_VERSION = 'road-companion-v2.3.0';
+const CACHE_VERSION = 'road-companion-v2.4.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ const APP_SHELL_ASSETS = [
   './src/traffic.js',
   './src/simulator.js',
   './data/mozambique-en1-maxixe.json',
-  './data/mozambique-speed-blueprint-v2.json',
+  './data/mozambique-speed-blueprint-v3.json',
 ];
 
 self.addEventListener('install', event => {

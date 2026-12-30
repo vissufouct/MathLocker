@@ -18,6 +18,31 @@ import {
   findUpcomingBeachEntrances,
 } from './geo.js';
 
+export const VEHICLE_CATEGORIES = [
+  { id: 'ciclomotor_quadriciclo', labelPt: 'Ciclomotor / quadriciclo', labelEn: 'Moped / quadricycle', insideKmh: 40, outsideKmh: 45 },
+  { id: 'motociclo_simples', labelPt: 'Motociclo simples', labelEn: 'Solo motorcycle', insideKmh: 50, outsideKmh: 90 },
+  { id: 'motociclo_com_carro', labelPt: 'Motociclo com carro', labelEn: 'Motorcycle with sidecar', insideKmh: 50, outsideKmh: 70 },
+  { id: 'ligeiro_passageiros_sem_reboque', labelPt: 'Ligeiro passageiros / misto sem reboque', labelEn: 'Light passenger / mixed (no trailer)', insideKmh: 60, outsideKmh: 120 },
+  { id: 'ligeiro_passageiros_com_reboque', labelPt: 'Ligeiro passageiros / misto com reboque', labelEn: 'Light passenger / mixed (with trailer)', insideKmh: 60, outsideKmh: 100 },
+  { id: 'ligeiro_mercadorias', labelPt: 'Ligeiro de mercadorias', labelEn: 'Light goods vehicle', insideKmh: 60, outsideKmh: 100 },
+  { id: 'pesado_passageiros', labelPt: 'Pesado de passageiros', labelEn: 'Heavy passenger vehicle', insideKmh: 60, outsideKmh: 100 },
+  { id: 'pesado_mercadorias_misto', labelPt: 'Pesado de mercadorias / misto', labelEn: 'Heavy goods / mixed vehicle', insideKmh: 60, outsideKmh: 100 },
+  { id: 'tractor_agricola', labelPt: 'Tractor agrícola', labelEn: 'Agricultural tractor', insideKmh: 30, outsideKmh: 40 },
+];
+
+export function resolveVehicleCategory(categoryOrLegacyClass) {
+  if (categoryOrLegacyClass === 'B') {
+    return VEHICLE_CATEGORIES.find(c => c.id === 'ligeiro_mercadorias');
+  }
+  if (categoryOrLegacyClass === 'A' || !categoryOrLegacyClass) {
+    return VEHICLE_CATEGORIES.find(c => c.id === 'ligeiro_passageiros_sem_reboque');
+  }
+  return (
+    VEHICLE_CATEGORIES.find(c => c.id === categoryOrLegacyClass) ||
+    VEHICLE_CATEGORIES.find(c => c.id === 'ligeiro_passageiros_sem_reboque')
+  );
+}
+
 export const DEFAULT_SETTINGS = {
   language: 'pt-PT',
   voiceURI: '',
@@ -27,8 +52,9 @@ export const DEFAULT_SETTINGS = {
   wakeLockEnabled: true,
   theme: 'auto', // 'auto' | 'light' | 'dark'
   maxAccuracyMeters: 50,
-  vehicleClass: 'A', // 'A' (60/120 passenger) | 'B' (60/100 light goods)
+  vehicleCategory: 'ligeiro_passageiros_sem_reboque', // All 9 Art. 33 categories (V3.0)
   noviceDriver: false, // < 1 year licence: 90 km/h legal max cap (Art. 33)
+  allowUnvalidatedNumericVoice: false, // V3.0 rule: voice_alert_numeric_enabled = false until field/official validation
   speedLimitAlerts: true,
   earlySpeedWarning: true,
   earlyWarningMeters: 800,
@@ -313,6 +339,17 @@ export class RoadEngine {
         maxAlignmentDeg: 55,
       });
 
+      const vehicleCat = resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
+      const novice = Boolean(this.settings.noviceDriver);
+      const legalOutsideCap = novice ? Math.min(vehicleCat.outsideKmh, 90) : vehicleCat.outsideKmh;
+
+      const segIsVerified = Boolean(
+        roadMatch.segment?.voice_alert_numeric_enabled === true ||
+        roadMatch.segment?.status === 'verified' ||
+        roadMatch.segment?.verified_at,
+      );
+      const numericVoiceAllowed = segIsVerified || Boolean(this.settings.allowUnvalidatedNumericVoice);
+
       if (roadMatch.matched && roadMatch.segment?.maxSpeedKmh != null) {
         const candidateLimit = roadMatch.segment.maxSpeedKmh;
         matchedRoadName = roadMatch.segment.name || roadMatch.segment.ref || 'Mapped road';
@@ -331,32 +368,51 @@ export class RoadEngine {
           this.wasKnownLimit = true;
 
           if (this.settings.speedLimitAlerts && previousLimit !== candidateLimit) {
-            // Blueprint V2.0 rule: do NOT announce speed increases on exit without verified signage
+            // V3.0 rule: never announce authorization to accelerate on exit without verified signage
             const isUnverifiedIncrease =
               previousLimit != null &&
               candidateLimit > previousLimit &&
-              roadMatch.segment?.status !== 'verified' &&
-              !roadMatch.segment?.verified_at;
+              !segIsVerified;
 
             if (!isUnverifiedIncrease) {
-              const dedupKey = `speed-limit:${candidateLimit}`;
-              if (this._canEmit(dedupKey, now, 30000)) {
-                const effectiveDisplayLimit =
-                  this.settings.noviceDriver && candidateLimit > 90 ? 90 : candidateLimit;
-                alerts.push({
-                  id: `al-${now}-limit`,
-                  category: 'speed_limit',
-                  priority: 2,
-                  dedupKey,
-                  shortLabel: isPt
-                    ? `Limite mapeado ${effectiveDisplayLimit} km/h`
-                    : `Mapped limit ${effectiveDisplayLimit} km/h`,
-                  text: isPt
-                    ? `Limite de velocidade mapeado: ${effectiveDisplayLimit} quilómetros por hora. Respeite os sinais na estrada.`
-                    : `Mapped speed limit ${effectiveDisplayLimit} kilometres per hour. Follow posted road signs.`,
-                  timestamp: now,
-                  meta: { limitKmh: effectiveDisplayLimit, road: matchedRoadName },
-                });
+              if (numericVoiceAllowed) {
+                const dedupKey = `speed-limit:${candidateLimit}`;
+                if (this._canEmit(dedupKey, now, 30000)) {
+                  const effectiveDisplayLimit = Math.min(candidateLimit, legalOutsideCap);
+                  const unvalNotePt = segIsVerified ? '' : ' (referência OSM por validar)';
+                  const unvalNoteEn = segIsVerified ? '' : ' (unvalidated OSM reference)';
+                  alerts.push({
+                    id: `al-${now}-limit`,
+                    category: 'speed_limit',
+                    priority: 2,
+                    dedupKey,
+                    shortLabel: isPt
+                      ? `Limite ${effectiveDisplayLimit} km/h${segIsVerified ? '' : ' (OSM por validar)'}`
+                      : `Limit ${effectiveDisplayLimit} km/h${segIsVerified ? '' : ' (OSM unvalidated)'}`,
+                    text: isPt
+                      ? `Limite mapeado: ${effectiveDisplayLimit} quilómetros por hora${unvalNotePt}. Respeite a sinalização.`
+                      : `Mapped speed limit ${effectiveDisplayLimit} kilometres per hour${unvalNoteEn}. Follow posted road signs.`,
+                    timestamp: now,
+                    meta: { limitKmh: effectiveDisplayLimit, road: matchedRoadName, verified: segIsVerified },
+                  });
+                }
+              } else {
+                // V3.0 strict default (voice_alert_numeric_enabled = false): non-numeric prompt only
+                const dedupKey = `speed-sign-check:${roadMatch.segment.id || candidateLimit}`;
+                if (this._canEmit(dedupKey, now, 60000)) {
+                  alerts.push({
+                    id: `al-${now}-sign-check`,
+                    category: 'speed_limit',
+                    priority: 2,
+                    dedupKey,
+                    shortLabel: isPt ? 'Zona por validar — respeite a sinalização' : 'Unvalidated zone — follow road signs',
+                    text: isPt
+                      ? 'Atenção, respeite a sinalização.'
+                      : 'Attention, follow road signs.',
+                    timestamp: now,
+                    meta: { limitKmh: null, osmReferenceKmh: candidateLimit, road: matchedRoadName, verified: false, nonNumericV3: true },
+                  });
+                }
               }
             }
           }
@@ -367,7 +423,7 @@ export class RoadEngine {
 
         if (this.confirmedLimitKmh != null) {
           mappedLimitKmh = this.confirmedLimitKmh;
-          limitStatus = 'mapped';
+          limitStatus = segIsVerified ? 'verified' : 'mapped';
         } else {
           limitStatus = 'unknown';
         }
@@ -388,11 +444,12 @@ export class RoadEngine {
                   category: 'speed_limit',
                   priority: 3,
                   dedupKey,
-                  shortLabel: isPt ? 'Limite desconhecido' : 'Speed limit unknown',
+                  shortLabel: isPt ? 'Limite desconhecido — respeite a sinalização' : 'Speed limit unknown — follow road signs',
                   text: isPt
-                    ? 'Limite de velocidade mapeado desconhecido nesta zona. Respeite a sinalização local.'
-                    : 'Mapped speed limit is now unknown. Follow posted road signs.',
+                    ? 'Atenção, respeite a sinalização.'
+                    : 'Attention, follow road signs.',
                   timestamp: now,
+                  meta: { nonNumericV3: true },
                 });
               }
             }
@@ -401,16 +458,20 @@ export class RoadEngine {
           limitStatus = 'unknown';
         } else {
           mappedLimitKmh = this.confirmedLimitKmh;
-          limitStatus = 'mapped';
+          limitStatus = segIsVerified ? 'verified' : 'mapped';
         }
       }
 
-      // 5. Speeding warning with tolerance, hysteresis & Blueprint Art. 33 novice 90 km/h cap
-      // Never trigger numeric speeding alerts from unvalidated blueprint zones; only from mapped/verified limits or novice 90 km/h statutory cap
-      const effectiveSpeedLimit =
-        mappedLimitKmh != null
-          ? (this.settings.noviceDriver ? Math.min(mappedLimitKmh, 90) : mappedLimitKmh)
-          : (this.settings.noviceDriver ? 90 : null);
+      // 5. Speeding warning with tolerance, hysteresis & Blueprint V3.0 rules
+      // Numeric speeding alerts ONLY fire from verified segments (or explicit user opt-in) OR statutory Art. 33 vehicle/novice absolute ceiling.
+      const mappedEffective =
+        mappedLimitKmh != null && numericVoiceAllowed
+          ? Math.min(mappedLimitKmh, legalOutsideCap)
+          : null;
+      const statutoryCeilingOnly = mappedEffective == null && (novice || vehicleCat.outsideKmh < 120);
+      const effectiveSpeedLimit = mappedEffective != null
+        ? mappedEffective
+        : (statutoryCeilingOnly ? legalOutsideCap : null);
 
       if (effectiveSpeedLimit != null && speedKmh != null) {
         const tol = Math.max(0, Number(this.settings.speedingToleranceKmh ?? 5));
@@ -427,28 +488,37 @@ export class RoadEngine {
           ) {
             this.speedingActive = true;
             this.lastSpeedingAlertAt = now;
-            const noviceOnly = mappedLimitKmh == null || (this.settings.noviceDriver && mappedLimitKmh > 90);
+            const noviceCap = novice && effectiveSpeedLimit === 90 && (mappedEffective == null || mappedLimitKmh > 90);
+            const vehicleCap = !noviceCap && (statutoryCeilingOnly || (mappedLimitKmh != null && legalOutsideCap < mappedLimitKmh));
             alerts.push({
               id: `al-${now}-speeding`,
               category: 'speeding',
               priority: 1,
               dedupKey: `speeding:${effectiveSpeedLimit}`,
               shortLabel: isPt
-                ? (noviceOnly
+                ? (noviceCap
                     ? `Velocidade ${speedKmh} (máx. 90 km/h recém-habilitado)`
-                    : `Velocidade ${speedKmh} em zona de ${effectiveSpeedLimit}`)
-                : (noviceOnly
+                    : vehicleCap
+                      ? `Velocidade ${speedKmh} (máx. ${effectiveSpeedLimit} km/h categoria)`
+                      : `Velocidade ${speedKmh} em zona de ${effectiveSpeedLimit}`)
+                : (noviceCap
                     ? `Speed ${speedKmh} (90 km/h novice driver max)`
-                    : `Speed ${speedKmh} in ${effectiveSpeedLimit} zone`),
+                    : vehicleCap
+                      ? `Speed ${speedKmh} (${effectiveSpeedLimit} km/h vehicle max)`
+                      : `Speed ${speedKmh} in ${effectiveSpeedLimit} zone`),
               text: isPt
-                ? (noviceOnly
+                ? (noviceCap
                     ? `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite legal máximo para condutor recém-habilitado é 90.`
-                    : `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite mapeado é de ${effectiveSpeedLimit}.`)
-                : (noviceOnly
+                    : vehicleCap
+                      ? `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite legal máximo da categoria é ${effectiveSpeedLimit}.`
+                      : `Atenção: velocidade ${speedKmh} quilómetros por hora. Limite mapeado é de ${effectiveSpeedLimit}.`)
+                : (noviceCap
                     ? `Attention: speed ${speedKmh} kilometres per hour. Novice driver maximum is 90.`
-                    : `Speed ${speedKmh} kilometres per hour. Mapped limit is ${effectiveSpeedLimit}.`),
+                    : vehicleCap
+                      ? `Attention: speed ${speedKmh} kilometres per hour. Vehicle category maximum is ${effectiveSpeedLimit}.`
+                      : `Speed ${speedKmh} kilometres per hour. Mapped limit is ${effectiveSpeedLimit}.`),
               timestamp: now,
-              meta: { speedKmh, limitKmh: effectiveSpeedLimit, noviceCap: noviceOnly },
+              meta: { speedKmh, limitKmh: effectiveSpeedLimit, noviceCap, vehicleCap },
             });
           }
         } else {
@@ -626,19 +696,33 @@ export class RoadEngine {
             isPt,
           );
           const etaText = formatEtaSpeech(upcomingSpeedChange.distanceAheadKm, smoothedSpeedKmh, isPt);
+          const upcomingVerified = Boolean(
+            upcomingSpeedChange.segment?.voice_alert_numeric_enabled === true ||
+            upcomingSpeedChange.segment?.status === 'verified' ||
+            upcomingSpeedChange.segment?.verified_at,
+          );
+          const speakNumeric = upcomingVerified || Boolean(this.settings.allowUnvalidatedNumericVoice);
           alerts.push({
             id: `al-${now}-early-speed`,
             category: 'early_speed',
             priority: 1,
             dedupKey: `early-speed:${upcomingSpeedChange.maxSpeedKmh}`,
-            shortLabel: isPt
-              ? `À frente (${distText}, ${etaText}): limite ${upcomingSpeedChange.maxSpeedKmh} km/h`
-              : `Ahead (${distText}, ${etaText}): limit ${upcomingSpeedChange.maxSpeedKmh} km/h`,
-            text: isPt
-              ? `Aviso antecipado: limite mapeado ${upcomingSpeedChange.isDrop ? 'baixa para' : 'é de'} ${upcomingSpeedChange.maxSpeedKmh} quilómetros por hora a ${distText}, ${etaText}. Atenção aos sinais de trânsito.`
-              : `Early warning: mapped speed limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}, ${etaText}. Watch for road signs.`,
+            shortLabel: speakNumeric
+              ? (isPt
+                  ? `À frente (${distText}, ${etaText}): limite ${upcomingSpeedChange.maxSpeedKmh} km/h${upcomingVerified ? '' : ' (OSM)'}`
+                  : `Ahead (${distText}, ${etaText}): limit ${upcomingSpeedChange.maxSpeedKmh} km/h${upcomingVerified ? '' : ' (OSM)'}`)
+              : (isPt
+                  ? `Possível redução à frente (${distText}, ${etaText}) — respeite a sinalização`
+                  : `Possible speed reduction ahead (${distText}, ${etaText}) — follow road signs`),
+            text: speakNumeric
+              ? (isPt
+                  ? `Aviso antecipado: limite mapeado ${upcomingSpeedChange.isDrop ? 'baixa para' : 'é de'} ${upcomingSpeedChange.maxSpeedKmh} quilómetros por hora a ${distText}, ${etaText}. Atenção aos sinais de trânsito.`
+                  : `Early warning: mapped speed limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} in ${distText}, ${etaText}. Watch for road signs.`)
+              : (isPt
+                  ? `Atenção, possível redução de velocidade a ${distText}, ${etaText}. Respeite a sinalização.`
+                  : `Attention, possible speed reduction ahead in ${distText}, ${etaText}. Follow road signs.`),
             timestamp: now,
-            meta: { upcomingSpeedChange },
+            meta: { upcomingSpeedChange, verified: upcomingVerified, nonNumericV3: !speakNumeric },
           });
         }
       }
@@ -661,7 +745,7 @@ export class RoadEngine {
             isPt,
           );
           const etaText = formatEtaSpeech(upcomingSettlement.edgeAheadKm, smoothedSpeedKmh, isPt);
-          // Blueprint V2.0 provisional voice rule: "Atenção, aproximação de localidade. Respeite a sinalização."
+          // V3.0 non-numeric locality approach voice alert with estimated minutes
           alerts.push({
             id: `al-${now}-approach-${s.id}`,
             category: 'early_speed',
@@ -755,49 +839,38 @@ export class RoadEngine {
       }
     }
 
-    // 7d. Mozambique V2.0 Speed-Limit Blueprint Context (Art. 33 conditional reference — never auto-activates unvalidated numeric GPS alerts)
-    const vClass = this.settings.vehicleClass === 'B' ? 'B' : 'A';
+    // 7d. Mozambique V3.0 Georeferenced Speed-Limit Blueprint Context (geometry + direction + 9 Art. 33 vehicle categories)
+    const vehicleCategory = resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
     const novice = Boolean(this.settings.noviceDriver);
-    const legalInsideKmh = 60;
-    const rawOutsideKmh = vClass === 'B' ? 100 : 120;
-    const legalOutsideKmh = novice ? Math.min(rawOutsideKmh, 90) : rawOutsideKmh;
+    const legalInsideKmh = vehicleCategory.insideKmh;
+    const legalOutsideKmh = novice ? Math.min(vehicleCategory.outsideKmh, 90) : vehicleCategory.outsideKmh;
 
-    let nearestBlueprintZone = null;
-    if (this.blueprint?.zones?.length) {
-      let bestM = Infinity;
-      for (const z of this.blueprint.zones) {
-        if (!z.geometry || z.geometry.lat == null || z.geometry.lon == null) continue;
-        const dM = haversineMeters(lat, lon, z.geometry.lat, z.geometry.lon);
-        if (dM < bestM) {
-          bestM = dM;
-          nearestBlueprintZone = {
-            ...z,
-            distanceKm: Number((dM / 1000).toFixed(1)),
-          };
-        }
+    let matchedCorridorSegment = null;
+    if (this.blueprint?.corridor_n1_n5?.length && gpsQuality !== 'poor') {
+      const v3Match = matchRoadSegment(lat, lon, headingDeg, speedKmh, this.blueprint.corridor_n1_n5, {
+        maxSnapMeters: 85,
+        maxAlignmentDeg: 55,
+      });
+      if (v3Match.matched && v3Match.segment) {
+        matchedCorridorSegment = {
+          ...v3Match.segment,
+          snapDistanceMeters: Math.round(v3Match.distMeters),
+        };
       }
     }
 
-    let historicalNote = null;
-    if (this.blueprint?.historicalEvidence?.length && routeMatch.onRoute) {
-      for (const h of this.blueprint.historicalEvidence) {
-        const startKm = h.geometry?.approxRouteKmStart;
-        const endKm = h.geometry?.approxRouteKmEnd;
-        if (startKm != null && endKm != null && routeMatch.routeKm >= startKm - 1 && routeMatch.routeKm <= endKm + 1) {
-          historicalNote = h;
-          break;
-        }
-      }
-    }
+    const historicalRestriction = this.blueprint?.historicalRestrictions?.[0] ?? null;
 
     const blueprintContext = {
-      vehicleClass: vClass,
+      version: this.blueprint?.version || '3.0.0',
+      vehicleCategory,
       noviceDriver: novice,
       legalInsideKmh,
       legalOutsideKmh,
-      nearestZone: nearestBlueprintZone,
-      historicalNote,
-      source: this.blueprint?.legalFramework?.source || 'INATRO — Código da Estrada, art. 33 (V2.0)',
+      matchedCorridorSegment,
+      historicalRestriction,
+      allowUnvalidatedNumericVoice: Boolean(this.settings.allowUnvalidatedNumericVoice),
+      source: this.blueprint?.legalFramework?.source || 'INATRO — Código da Estrada de Moçambique, arts. 29, 32, 33 e 34 (V3.0)',
     };
 
     // 8. Remaining distance & ETA (explicitly labeled as estimates)

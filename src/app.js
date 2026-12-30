@@ -6,6 +6,8 @@
 import {
   RoadEngine,
   DEFAULT_SETTINGS,
+  VEHICLE_CATEGORIES,
+  resolveVehicleCategory,
   POI_CATEGORY_LABELS,
   POI_CATEGORY_LABELS_PT,
   isPortugueseLang,
@@ -18,7 +20,7 @@ import { CorridorDownloader, MOZAMBIQUE_PRESETS } from './downloader.js';
 import { buildSimulationTracks, TrackSimulator } from './simulator.js';
 
 const BUNDLED_PACK_URL = './data/mozambique-en1-maxixe.json';
-const BLUEPRINT_URL = './data/mozambique-speed-blueprint-v2.json';
+const BLUEPRINT_URL = './data/mozambique-speed-blueprint-v3.json';
 const $ = id => document.getElementById(id);
 
 function formatBytes(bytes) {
@@ -104,6 +106,7 @@ class RoadCompanionApp {
         this.settings = {
           ...DEFAULT_SETTINGS,
           ...savedSettings,
+          vehicleCategory: resolveVehicleCategory(savedSettings.vehicleCategory || savedSettings.vehicleClass).id,
           poiCategories: {
             ...DEFAULT_SETTINGS.poiCategories,
             ...(savedSettings.poiCategories || {}),
@@ -117,7 +120,7 @@ class RoadCompanionApp {
     this.applySettingsToSystems();
     this.syncSettingsForm();
 
-    // Load or seed bundled EN1 corridor pack & Mozambique V2.0 speed blueprint
+    // Load or seed bundled EN1 corridor pack & Mozambique V3.0 georeferenced speed inventory
     await Promise.all([this.ensureBaselinePack(), this.loadBlueprint()]);
     await this.traffic.init();
     if (this.traffic.isConfigured() && navigator.onLine) {
@@ -253,7 +256,7 @@ class RoadCompanionApp {
 
     $('downloadCorridorBtn').addEventListener('click', () => this.startCorridorDownload());
     $('cancelDownloadBtn').addEventListener('click', () => this.downloader.cancel());
-    $('blueprintRegionSelect').addEventListener('change', () => this.renderBlueprintViewer());
+    $('blueprintViewSelect').addEventListener('change', () => this.renderBlueprintViewer());
 
     // Voice & Alerts controls
     $('langSelect').addEventListener('change', e => {
@@ -264,8 +267,8 @@ class RoadCompanionApp {
       this.renderVoiceDiagnostics(this.speech.getDiagnostics());
     });
 
-    $('vehicleClassSelect').addEventListener('change', e => {
-      this.settings.vehicleClass = e.target.value === 'B' ? 'B' : 'A';
+    $('vehicleCategorySelect').addEventListener('change', e => {
+      this.settings.vehicleCategory = resolveVehicleCategory(e.target.value).id;
       this.applySettingsToSystems();
       this.saveSettings();
       this.renderBlueprintHudRef();
@@ -299,6 +302,7 @@ class RoadCompanionApp {
 
     const toggleBindings = [
       ['togNoviceDriver', 'noviceDriver'],
+      ['togUnvalidatedNumericVoice', 'allowUnvalidatedNumericVoice'],
       ['togEarlySpeed', 'earlySpeedWarning'],
       ['togCautionZones', 'cautionZoneAlerts'],
       ['togSpeedLimit', 'speedLimitAlerts'],
@@ -316,7 +320,9 @@ class RoadCompanionApp {
         this.settings[key] = Boolean(e.target.checked);
         this.applySettingsToSystems();
         this.saveSettings();
-        if (key === 'noviceDriver') this.renderBlueprintHudRef();
+        if (key === 'noviceDriver' || key === 'allowUnvalidatedNumericVoice') {
+          this.renderBlueprintHudRef();
+        }
       });
     }
 
@@ -599,8 +605,9 @@ class RoadCompanionApp {
 
   syncSettingsForm() {
     $('langSelect').value = this.settings.language;
-    $('vehicleClassSelect').value = this.settings.vehicleClass === 'B' ? 'B' : 'A';
+    $('vehicleCategorySelect').value = resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass).id;
     $('togNoviceDriver').checked = Boolean(this.settings.noviceDriver);
+    $('togUnvalidatedNumericVoice').checked = Boolean(this.settings.allowUnvalidatedNumericVoice);
     $('volumeRange').value = String(this.settings.volume);
     $('volumeValueText').textContent = `${Math.round(this.settings.volume * 100)}%`;
     $('rateRange').value = String(this.settings.rate);
@@ -658,69 +665,122 @@ class RoadCompanionApp {
   renderBlueprintHudRef(bpCtx = null) {
     const el = $('blueprintRefLine');
     if (!el) return;
-    const vClass = bpCtx?.vehicleClass || (this.settings.vehicleClass === 'B' ? 'B' : 'A');
+    const cat = bpCtx?.vehicleCategory || resolveVehicleCategory(this.settings.vehicleCategory || this.settings.vehicleClass);
     const novice = bpCtx != null ? Boolean(bpCtx.noviceDriver) : Boolean(this.settings.noviceDriver);
-    const inside = bpCtx?.legalInsideKmh ?? 60;
-    const outside = bpCtx?.legalOutsideKmh ?? (novice ? 90 : vClass === 'B' ? 100 : 120);
-    let text = `Ref. Art. 33 (Cl. ${vClass}): ${inside} dentro / ${outside} fora${novice ? ' (máx. 90 <1 ano)' : ''} · Placa não validada`;
-    if (bpCtx?.historicalNote) {
-      text += ` · Nota histórica (${bpCtx.historicalNote.reported_limit_kmh} km/h, 2024): por confirmar — não activado`;
+    const inside = bpCtx?.legalInsideKmh ?? cat.insideKmh;
+    const outside = bpCtx?.legalOutsideKmh ?? (novice ? Math.min(cat.outsideKmh, 90) : cat.outsideKmh);
+    const seg = bpCtx?.matchedCorridorSegment || null;
+    const voiceMode = (bpCtx?.allowUnvalidatedNumericVoice ?? this.settings.allowUnvalidatedNumericVoice)
+      ? 'Voz numérica OSM activa'
+      : 'V3.0: voz não numérica (por validar)';
+
+    let text = `Art. 33 (V3.0): ${inside} dentro / ${outside} fora${novice ? ' (<1 ano máx. 90)' : ''} · ${voiceMode}`;
+    if (seg) {
+      const osmVal = seg.osm_maxspeed_kmh != null ? `${seg.osm_maxspeed_kmh} km/h OSM` : 'sem valor OSM';
+      text += ` · ${seg.road_id} way ${seg.osm_way_id} (${seg.direction}, ${osmVal}${seg.nearby_zone ? `, ${seg.nearby_zone}` : ''})`;
     }
     el.textContent = text;
     el.hidden = false;
   }
 
   renderBlueprintViewer() {
+    const thead = $('blueprintTableHead');
     const tbody = $('blueprintZonesBody');
     const summaryEl = $('blueprintSummaryText');
     const histEl = $('blueprintHistNote');
-    if (!tbody || !summaryEl || !histEl) return;
+    if (!thead || !tbody || !summaryEl || !histEl) return;
 
-    if (!this.blueprint?.zones?.length) {
-      summaryEl.textContent = 'Mozambique V2.0 speed blueprint not loaded yet.';
+    if (!this.blueprint?.corridor_n1_n5?.length) {
+      summaryEl.textContent = 'Mozambique V3.0 georeferenced speed inventory not loaded yet.';
       tbody.innerHTML = '';
       histEl.hidden = true;
       return;
     }
 
-    const region = $('blueprintRegionSelect')?.value || 'corredor_prioritario';
-    const zones = region === 'all'
-      ? this.blueprint.zones
-      : this.blueprint.zones.filter(z => z.region === region);
-
-    const validatedCount = this.blueprint.zones.filter(z => z.status === 'verified' && z.posted_maxspeed != null).length;
+    const s = this.blueprint.summary;
     summaryEl.textContent =
-      `${this.blueprint.title} (${this.blueprint.date}) · ${this.blueprint.zones.length} zonas mapeadas · ` +
-      `${validatedCount} placas validadas · ${this.blueprint.legalFramework?.source || 'INATRO Art. 33'}. ` +
-      `Alertas numéricos só activam após validação de placa; modo provisório de aproximação activo.`;
+      `${this.blueprint.title} · V${this.blueprint.version} (${this.blueprint.date}) · ` +
+      `Nacional: ${s.nationalExtract.total} segmentos (${s.nationalExtract.numeric} numéricos / ${s.nationalExtract.nonNumeric} sem valor) · ` +
+      `Corredor N1/N5 (${s.priorityCorridorN1N5.approxKm} km): ${s.priorityCorridorN1N5.total} ways (${s.priorityCorridorN1N5.numeric} com valor OSM, 0 validados em campo; voice_alert_numeric_enabled = false).`;
+
+    const view = $('blueprintViewSelect')?.value || 'corridor';
+    const setHeaders = cols => {
+      thead.innerHTML = '';
+      const tr = document.createElement('tr');
+      for (const c of cols) {
+        const th = document.createElement('th');
+        th.textContent = c;
+        tr.appendChild(th);
+      }
+      thead.appendChild(tr);
+    };
+    const addRow = cells => {
+      const tr = document.createElement('tr');
+      for (const c of cells) {
+        const td = document.createElement('td');
+        if (c && typeof c === 'object' && c.pill) {
+          const span = document.createElement('span');
+          span.className = 'blueprint-status-pill';
+          span.textContent = c.pill;
+          td.appendChild(span);
+        } else {
+          td.textContent = String(c ?? '—');
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    };
 
     tbody.innerHTML = '';
-    for (const z of zones) {
-      const tr = document.createElement('tr');
-      const tdRoad = document.createElement('td');
-      tdRoad.textContent = z.road_id;
-      const tdZone = document.createElement('td');
-      tdZone.textContent = z.zone_name;
-      const tdIn = document.createElement('td');
-      tdIn.textContent = `${z.legal_default_inside?.A ?? 60} / ${z.legal_default_inside?.B ?? 60}`;
-      const tdOut = document.createElement('td');
-      tdOut.textContent = `${z.legal_default_outside?.A ?? 120} / ${z.legal_default_outside?.B ?? 100}`;
-      const tdStatus = document.createElement('td');
-      const pill = document.createElement('span');
-      pill.className = 'blueprint-status-pill';
-      pill.textContent = z.posted_maxspeed != null && z.status === 'verified'
-        ? `${z.posted_maxspeed} km/h`
-        : 'Não validada';
-      tdStatus.appendChild(pill);
-      tr.append(tdRoad, tdZone, tdIn, tdOut, tdStatus);
-      tbody.appendChild(tr);
+    if (view === 'corridor') {
+      setHeaders(['#', 'Via / OSM Way', 'Sentido', 'km/h OSM', 'Zona próxima*']);
+      for (const seg of this.blueprint.corridor_n1_n5) {
+        addRow([
+          seg.seq,
+          `${seg.road_id} · ${seg.osm_way_id}`,
+          seg.direction,
+          seg.osm_maxspeed_kmh != null ? { pill: `${seg.osm_maxspeed_kmh} (por validar)` } : '—',
+          seg.nearby_zone || '—',
+        ]);
+      }
+    } else if (view === 'national') {
+      setHeaders(['Ref OSM', 'Total ways', 'Numéricos', 'Sem valor', 'Valores OSM (km/h)']);
+      for (const r of this.blueprint.national_coverage || []) {
+        addRow([
+          r.ref,
+          r.total_ways,
+          r.numeric_ways,
+          r.non_numeric_ways,
+          r.osm_values_kmh?.length ? r.osm_values_kmh.join(', ') : '—',
+        ]);
+      }
+    } else if (view === 'examples') {
+      setHeaders(['Via', 'OSM Way', 'Início (lat, lon)', 'F / B (km/h)', 'Estado']);
+      for (const ex of this.blueprint.national_examples || []) {
+        addRow([
+          ex.road_id,
+          ex.osm_way_id,
+          `${ex.start[0].toFixed(4)}, ${ex.start[1].toFixed(4)}`,
+          `${ex.forward_kmh ?? '—'} / ${ex.backward_kmh ?? '—'}`,
+          { pill: 'Por validar' },
+        ]);
+      }
+    } else {
+      setHeaders(['Categoria do veículo (Art. 33)', 'Dentro', 'Fora', 'Observação']);
+      for (const cat of this.blueprint.legalFramework?.vehicleCategories || VEHICLE_CATEGORIES) {
+        addRow([
+          cat.labelPt,
+          `${cat.insideKmh} km/h`,
+          `${cat.outsideKmh} km/h`,
+          'Máximo geral (não atribuir auto a GPS)',
+        ]);
+      }
     }
 
-    const hist = this.blueprint.historicalEvidence?.[0];
+    const hist = this.blueprint.historicalRestrictions?.[0];
     if (hist) {
       histEl.textContent =
-        `Evidência histórica (${hist.road_id} · ${hist.zone_name}): ${hist.reported_limit_kmh} km/h (${hist.source}). ` +
-        `${hist.note}`;
+        `Restrição oficial histórica (${hist.zone_name}): ${hist.reported_limit_kmh} km/h (${hist.source}). ${hist.note}`;
       histEl.hidden = false;
     } else {
       histEl.hidden = true;
@@ -1136,14 +1196,17 @@ class RoadCompanionApp {
         ? `On EN1 corridor (km ${snap.routeMatch.routeKm.toFixed(1)})`
         : 'Road: Off cached corridor';
 
-    // Speed Limit sign (NEVER infer unknown limit)
+    // Speed Limit sign (NEVER infer unknown limit; clearly mark unvalidated OSM vs verified)
     const sign = $('speedLimitSign');
     if (mappedLimitKmh != null) {
+      const isVerified = limitStatus === 'verified';
       sign.dataset.state = speeding ? 'speeding' : 'mapped';
       $('speedLimitValue').textContent = String(mappedLimitKmh);
-      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : 'MAPPED';
+      $('speedLimitTag').textContent = speeding ? 'SLOW DOWN' : (isVerified ? 'VERIFIED' : 'OSM REF');
       const srcLabel = matchedLimitSource === 'TomTom Snap to Roads' ? 'TomTom' : 'OSM';
-      $('limitCaption').textContent = `${srcLabel} mapped · Signs take precedence`;
+      $('limitCaption').textContent = isVerified
+        ? `${srcLabel} verified · Signs take precedence`
+        : `${srcLabel} por validar · Signs take precedence`;
     } else {
       sign.dataset.state = 'unknown';
       $('speedLimitValue').textContent = '?';
@@ -1167,11 +1230,22 @@ class RoadCompanionApp {
           ? `${Math.round(upcomingSpeedChange.distanceAheadMeters / 50) * 50} m`
           : `${upcomingSpeedChange.distanceAheadKm.toFixed(1)} km`;
       const etaStr = formatEtaSpeech(upcomingSpeedChange.distanceAheadKm, position.speedKmh, isPt);
-      $('earlyWarningBadge').textContent = upcomingSpeedChange.isDrop
-        ? `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`
-        : `AHEAD ${upcomingSpeedChange.maxSpeedKmh}`;
-      $('earlyWarningText').textContent =
-        `Mapped limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} (${etaStr}) — watch road signs.`;
+      const upcomingVerified = Boolean(
+        upcomingSpeedChange.segment?.voice_alert_numeric_enabled === true ||
+        upcomingSpeedChange.segment?.status === 'verified' ||
+        upcomingSpeedChange.segment?.verified_at,
+      );
+      if (upcomingVerified || this.settings.allowUnvalidatedNumericVoice) {
+        $('earlyWarningBadge').textContent = upcomingSpeedChange.isDrop
+          ? `↓ ${upcomingSpeedChange.maxSpeedKmh} km/h`
+          : `AHEAD ${upcomingSpeedChange.maxSpeedKmh}`;
+        $('earlyWarningText').textContent =
+          `${upcomingVerified ? 'Verified' : 'OSM unvalidated'} limit ${upcomingSpeedChange.isDrop ? 'drops to' : 'is'} ${upcomingSpeedChange.maxSpeedKmh} km/h in ${distStr} (${etaStr}) — watch road signs.`;
+      } else {
+        $('earlyWarningBadge').textContent = 'SINALIZAÇÃO';
+        $('earlyWarningText').textContent =
+          `Possível redução de velocidade à frente em ${distStr} (${etaStr}) — Atenção, respeite a sinalização.`;
+      }
       earlyStrip.hidden = false;
     } else if (upcomingCaution) {
       const distStr =

@@ -244,29 +244,28 @@
       </div>
 
       <div class="panel-box">
-        <h3>Speed-Limit Blueprint (Moçambique V2.0 · Art. 33)</h3>
+        <h3>Speed-Limit Inventory (Moçambique V3.0 · OSM Georreferenciado)</h3>
         <p id="blueprintSummaryText" class="helper-text">
-          Loading Mozambique V2.0 blueprint (41 zones · INATRO Código da Estrada, art. 33)…
+          Loading Mozambique V3.0 georeferenced inventory (4.931 segmentos nacionais · 68 corredor N1/N5 · Geofabrik 29/12/2026)…
         </p>
         <label class="field">
-          <span>Filter region (Região)</span>
-          <select id="blueprintRegionSelect">
-            <option value="corredor_prioritario" selected>01 · EN1 e EN5 — Corredor Prioritário (9 zonas)</option>
-            <option value="sul">02 · Sul (11 zonas)</option>
-            <option value="centro">03 · Centro (13 zonas)</option>
-            <option value="norte">04 · Norte (8 zonas)</option>
-            <option value="all">Todas as regiões (41 zonas)</option>
+          <span>Section (Secção V3.0)</span>
+          <select id="blueprintViewSelect">
+            <option value="corridor" selected>01 · Corredor Prioritário N1/N5 Xai-Xai → Inhambane (68 segmentos)</option>
+            <option value="national">02 · Expansão Nacional — Cobertura por Estrada (52 refs / 4.931 ways)</option>
+            <option value="examples">02b · Exemplos Georreferenciados Fora do Corredor (7 ways)</option>
+            <option value="legal">03 · Código da Estrada Art. 33 (9 categorias de veículo)</option>
           </select>
         </label>
         <div class="blueprint-table-wrap">
-          <table class="blueprint-table" aria-label="Mozambique V2.0 speed limit zones">
-            <thead>
+          <table class="blueprint-table" aria-label="Mozambique V3.0 speed limit inventory">
+            <thead id="blueprintTableHead">
               <tr>
-                <th>Via</th>
-                <th>Zona</th>
-                <th>Dentro (A/B)</th>
-                <th>Fora (A/B)</th>
-                <th>Placa</th>
+                <th>#</th>
+                <th>Via / Way</th>
+                <th>Sentido</th>
+                <th>km/h OSM</th>
+                <th>Zona próxima*</th>
               </tr>
             </thead>
             <tbody id="blueprintZonesBody"></tbody>
@@ -317,21 +316,32 @@
       </div>
 
       <div class="panel-box">
-        <h3>Vehicle &amp; Driver Profile (Código da Estrada, Art. 33)</h3>
+        <h3>Vehicle &amp; Driver Profile (Código da Estrada, Art. 33 — V3.0)</h3>
         <p class="helper-text">
-          Conditional legal reference from Mozambique V2.0 blueprint (INATRO). Never activates numeric GPS alerts without field sign validation; road signs always take precedence.
+          All 9 legal categories from Mozambique V3.0 (arts. 29, 32, 33 &amp; 34). Per V3.0, unvalidated OSM segments default to <code>voice_alert_numeric_enabled = false</code> and emit non-numeric sign reminders (“Atenção, respeite a sinalização.”).
         </p>
         <div class="form-grid">
           <label class="field">
-            <span>Vehicle class (Categoria de veículo)</span>
-            <select id="vehicleClassSelect">
-              <option value="A" selected>Class A — Ligeiro passageiros / misto (60 dentro / 120 fora)</option>
-              <option value="B">Class B — Ligeiro de mercadorias (60 dentro / 100 fora)</option>
+            <span>Vehicle category (Categoria do veículo)</span>
+            <select id="vehicleCategorySelect">
+              <option value="ciclomotor_quadriciclo">Ciclomotor / quadriciclo (40 dentro / 45 fora)</option>
+              <option value="motociclo_simples">Motociclo simples (50 dentro / 90 fora)</option>
+              <option value="motociclo_com_carro">Motociclo com carro (50 dentro / 70 fora)</option>
+              <option value="ligeiro_passageiros_sem_reboque" selected>Ligeiro passageiros / misto sem reboque (60 dentro / 120 fora)</option>
+              <option value="ligeiro_passageiros_com_reboque">Ligeiro passageiros / misto com reboque (60 dentro / 100 fora)</option>
+              <option value="ligeiro_mercadorias">Ligeiro de mercadorias (60 dentro / 100 fora)</option>
+              <option value="pesado_passageiros">Pesado de passageiros (60 dentro / 100 fora)</option>
+              <option value="pesado_mercadorias_misto">Pesado de mercadorias / misto (60 dentro / 100 fora)</option>
+              <option value="tractor_agricola">Tractor agrícola (30 dentro / 40 fora)</option>
             </select>
           </label>
           <label class="check-row">
             <input type="checkbox" id="togNoviceDriver">
-            <span>Condutor não profissional habilitado há menos de 1 ano (máximo legal 90 km/h)</span>
+            <span>Condutor não profissional habilitado na classe há menos de 1 ano (máximo 90 km/h)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="togUnvalidatedNumericVoice">
+            <span>Permitir valores numéricos OSM por validar na voz (V3.0: desactivado por padrão — sinais têm sempre prioridade)</span>
           </label>
         </div>
       </div>
