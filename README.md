@@ -1,0 +1,3 @@
+# Road Companion
+
+No API keys required. Offline-first PWA prototype: GPS speed, coordinates, local journey log, export and spoken coordinates. Host on HTTPS using GitHub Pages. Service worker caches application shell after first successful load. Not implemented: speed-limit warnings, live traffic, nearby petrol stations or town boundary announcements. Browser background GPS may pause. Do not rely on prototype for safety-critical driving guidance.
